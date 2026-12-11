@@ -1,0 +1,3 @@
+// Hello World in ARX
+std("Hello World!")
+std("Welcome to ARX Standard (arxstd v1.0)")

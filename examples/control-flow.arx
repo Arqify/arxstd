@@ -1,0 +1,13 @@
+// Control flow, mutability (@state vs const), closures, and array HOFs
+@state sum = 0
+const MAX_ITEMS = 5
+
+for (i = 1; i <= MAX_ITEMS; i++) {
+  if (i == 3) continue
+  sum += i
+}
+std("Sum (1..5 skipping 3):", sum)
+
+const flowers = ["Rose", "Tulip", "Lotus", "Orchid"]
+const featured = flowers.filter((f) => f != "Tulip").map((f) => upper(f))
+std("Featured:", featured.join(", "))

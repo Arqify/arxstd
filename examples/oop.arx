@@ -1,0 +1,29 @@
+// OOP in ARX: enum, model/class, inheritance, override, super, static, private
+enum Status { Draft, Published, Archived }
+
+model Product(name, price = 100) {
+  static version = "1.0"
+  private costCode = 4821
+  stock = 5
+
+  fn label() => "${name} — $${price}"
+  fn sell(qty = 1) {
+    if (stock >= qty) {
+      stock -= qty
+      std("Sold", qty, "of", name, "| Left:", stock)
+    } else {
+      std.warn(name, "is out of stock")
+    }
+  }
+}
+
+class DiscountProduct(name, price, discount = 10) extends Product(name, price) {
+  override fn label() => "${super.label()} (-${discount}%)"
+  fn finalPrice() => price - (price * discount / 100)
+}
+
+@state item = DiscountProduct("Botanical Lamp", 120, 10)
+std("Label:", item.label())
+std("Final Price:", item.finalPrice(), "USD")
+std("Status:", Status.Published, "| Engine:", Product.version)
+item.sell(2)

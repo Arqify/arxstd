@@ -1,0 +1,25 @@
+{
+  "name": "arxstd",
+  "version": "1.0.0",
+  "description": "Official ARX Programming & Interface Language Standard (v1.0) — Zero-Trust parser, specification, and reference runtime by Arqify.",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "license": "MIT",
+  "author": "Abdur Rahman <https://arqify.com>",
+  "homepage": "https://docs.arqify.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Arqify/arxstd.git"
+  },
+  "scripts": {
+    "test": "tsx --test tests/arxstd.test.ts",
+    "run:hello": "tsx src/cli.ts examples/hello.arx",
+    "run:oop": "tsx src/cli.ts examples/oop.arx",
+    "run:flow": "tsx src/cli.ts examples/control-flow.arx",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}
