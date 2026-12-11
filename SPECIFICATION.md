@@ -4,6 +4,7 @@
 | :--- | :--- |
 | **Language Name** | ARX (`.arx`) |
 | **Specification Version** | `1.0.0` |
+| **DOI (Zenodo)** | `10.5281/zenodo.25095206` (`https://doi.org/10.5281/zenodo.25095206`) |
 | **Author** | Abdur Rahman |
 | **Organization** | Arqify (`https://arqify.com`, `https://docs.arqify.com`) |
 | **Status** | Stable Foundation Draft (Ready for Public Archival) |

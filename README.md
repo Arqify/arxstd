@@ -1,9 +1,13 @@
 # ARX Standard (`arxstd` v1.0)
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25095206.svg)](https://doi.org/10.5281/zenodo.25095206)
+[![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](./LICENSE)
+
 Official **ARX Programming & Interface Language Standard (v1.0)** — Zero-Trust lexer, parser, specification, and standalone reference runtime by **Arqify**.
 
 - **Website:** [arqify.com](https://arqify.com)
 - **Official Tutorial & Spec:** [docs.arqify.com](https://docs.arqify.com) · [Specification v1.0](https://docs.arqify.com/specification)
+- **Technical Whitepaper (Zenodo DOI):** [10.5281/zenodo.25095206](https://doi.org/10.5281/zenodo.25095206)
 - **Live Interactive Playground:** [arqify.com/playground](https://arqify.com/playground)
 - **Author:** Abdur Rahman (Arqify)
 
