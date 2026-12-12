@@ -1,8 +1,5 @@
+import { BLOCKED_KEYS, MAX_CALL_DEPTH, MAX_INHERITANCE_DEPTH } from './security';
 import type { ArxActionStmt, ArxExpr, ArxModelDecl, ArxModelMethod } from './types';
-
-const BLOCKED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-const MAX_INHERITANCE_DEPTH = 8;
-const MAX_CALL_DEPTH = 12;
 
 export type StdLogFn = (level: 'log' | 'warn' | 'error', values: unknown[]) => void;
 
@@ -75,8 +72,8 @@ function evalBinary(op: string, l: unknown, r: unknown): unknown {
         : Number(l ?? 0) + Number(r ?? 0);
     case '-': return Number(l ?? 0) - Number(r ?? 0);
     case '*': return Number(l ?? 0) * Number(r ?? 0);
-    case '/': return Number(r ?? 0) === 0 ? 0 : Number((Number(l ?? 0) / Number(r ?? 0)).toFixed(4));
-    case '%': return Number(r ?? 0) === 0 ? 0 : Number(l ?? 0) % Number(r ?? 0);
+    case '/': return Number(l ?? 0) / Number(r ?? 0);
+    case '%': return Number(l ?? 0) % Number(r ?? 0);
     case '**': return Math.pow(Number(l ?? 0), Number(r ?? 0));
     case '==': return l == r;
     case '===': return l === r;
@@ -93,7 +90,9 @@ function evalBinary(op: string, l: unknown, r: unknown): unknown {
 }
 
 function invokeModelCall(callee: string, args: unknown[], ctx: ModelEvalCtx): unknown {
-  if (ctx.depth >= MAX_CALL_DEPTH) return undefined;
+  if (ctx.depth >= MAX_CALL_DEPTH) {
+    throw new RangeError('Maximum call stack exceeded');
+  }
   if (callee === 'std' || callee === 'std.log' || callee === 'print') {
     ctx.onLog('log', args);
     return undefined;

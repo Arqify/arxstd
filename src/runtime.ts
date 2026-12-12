@@ -13,11 +13,14 @@ import {
   type StdLogFn,
 } from './modelRuntime';
 import { parseArx } from './parser';
+import {
+  BLOCKED_KEYS,
+  clampString,
+  MAX_ARRAY_LENGTH,
+  MAX_CALL_DEPTH,
+  MAX_LOOP_ITERS,
+} from './security';
 import type { ArxDiagnostic, ArxExpr, ArxModelDecl, ArxScriptFnDecl, ArxScriptStmt } from './types';
-
-const BLOCKED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-const MAX_LOOP_ITERS = 2000;
-const MAX_CALL_DEPTH = 32;
 
 export interface ArxOutputEntry {
   level: 'log' | 'warn' | 'error';
@@ -89,13 +92,13 @@ function applyCompound(op: string, cur: unknown, val: unknown): unknown {
   if (op === '=') return val;
   if (op === '+=') {
     return typeof cur === 'string' || typeof val === 'string'
-      ? `${String(cur ?? '')}${String(val ?? '')}`
+      ? clampString(`${String(cur ?? '')}${String(val ?? '')}`)
       : Number(cur ?? 0) + Number(val ?? 0);
   }
   if (op === '-=') return Number(cur ?? 0) - Number(val ?? 0);
   if (op === '*=') return Number(cur ?? 0) * Number(val ?? 0);
-  if (op === '/=') return Number(val ?? 0) === 0 ? 0 : Number((Number(cur ?? 0) / Number(val ?? 0)).toFixed(4));
-  if (op === '%=') return Number(val ?? 0) === 0 ? 0 : Number(cur ?? 0) % Number(val ?? 0);
+  if (op === '/=') return Number(cur ?? 0) / Number(val ?? 0);
+  if (op === '%=') return Number(cur ?? 0) % Number(val ?? 0);
   return val;
 }
 
@@ -175,17 +178,67 @@ export function runArx(source: string): ArxRunResult {
 
   const invokeClosure = (fn: ClosureValue, args: unknown[], depth: number): unknown => {
     if (depth >= MAX_CALL_DEPTH) throw new ArxThrow('RangeError: Maximum call stack exceeded');
+    const nextDepth = depth + 1;
     const callScope = makeScope(fn.closureScope);
     fn.params.forEach((p, idx) => {
       callScope.vars.set(
         p.name,
-        idx < args.length ? args[idx] : p.defaultValue ? evalExpr(p.defaultValue, callScope, depth + 1) : undefined,
+        idx < args.length ? args[idx] : p.defaultValue ? evalExpr(p.defaultValue, callScope, nextDepth) : undefined,
       );
     });
     if (fn.restParam) callScope.vars.set(fn.restParam, args.slice(fn.params.length));
-    if (fn.returnExpr) return evalExpr(fn.returnExpr, callScope, depth + 1);
-    const sig = execBlock(fn.body, callScope, depth + 1);
+    if (fn.returnExpr) return evalExpr(fn.returnExpr, callScope, nextDepth);
+    const sig = execBlock(fn.body, callScope, nextDepth);
     return sig.type === 'return' ? sig.value : undefined;
+  };
+
+  const invokeBuiltin = (name: string, args: unknown[]): { handled: boolean; value: unknown } => {
+    if (name === 'std' || name === 'std.log' || name === 'print') { onLog('log', args); return { handled: true, value: undefined }; }
+    if (name === 'std.warn') { onLog('warn', args); return { handled: true, value: undefined }; }
+    if (name === 'std.error') { onLog('error', args); return { handled: true, value: undefined }; }
+    if (name === 'std.clear') { output.length = 0; return { handled: true, value: undefined }; }
+    if (name === 'upper') return { handled: true, value: String(args[0] ?? '').toUpperCase() };
+    if (name === 'lower') return { handled: true, value: String(args[0] ?? '').toLowerCase() };
+    if (name === 'trim') return { handled: true, value: String(args[0] ?? '').trim() };
+    if (name === 'round') return { handled: true, value: Math.round(Number(args[0] ?? 0)) };
+    if (name === 'abs') return { handled: true, value: Math.abs(Number(args[0] ?? 0)) };
+    return { handled: false, value: undefined };
+  };
+
+  const interpolateScriptString = (raw: string, scope: ScopeFrame, depth: number): string => {
+    if (!raw.includes('${')) return raw;
+    let out = '';
+    let idx = 0;
+    while (idx < raw.length) {
+      const start = raw.indexOf('${', idx);
+      if (start === -1) {
+        out += raw.slice(idx);
+        break;
+      }
+      out += raw.slice(idx, start);
+      let braceDepth = 1;
+      let j = start + 2;
+      while (j < raw.length && braceDepth > 0) {
+        if (raw[j] === '{') braceDepth += 1;
+        else if (raw[j] === '}') braceDepth -= 1;
+        j += 1;
+      }
+      if (braceDepth !== 0) {
+        out += raw.slice(start);
+        break;
+      }
+      const innerSrc = raw.slice(start + 2, j - 1).trim();
+      if (innerSrc) {
+        const parsed = parseArx(innerSrc);
+        const firstStmt = parsed.program.statements[0];
+        if (firstStmt && firstStmt.kind === 'expr') {
+          const evaluated = evalExpr(firstStmt.expr, scope, depth);
+          out += formatVal(evaluated);
+        }
+      }
+      idx = j;
+    }
+    return clampString(out);
   };
 
   const invokeMethod = (
@@ -230,7 +283,10 @@ export function runArx(source: string): ArxRunResult {
 
   const evalExpr = (expr: ArxExpr, scope: ScopeFrame, depth: number): unknown => {
     switch (expr.kind) {
-      case 'literal': return expr.value;
+      case 'literal':
+        return expr.interp && typeof expr.value === 'string'
+          ? interpolateScriptString(expr.value, scope, depth)
+          : expr.value;
       case 'ident': return readVar(scope, expr.name);
       case 'member': {
         const head = expr.path[0];
@@ -259,8 +315,14 @@ export function runArx(source: string): ArxRunResult {
         for (const item of expr.items) {
           if (item.kind === 'spread') {
             const sp = evalExpr(item.arg, scope, depth);
-            if (Array.isArray(sp)) out.push(...sp);
+            if (Array.isArray(sp)) {
+              for (const el of sp) {
+                if (out.length >= MAX_ARRAY_LENGTH) throw new ArxThrow(`RangeError: Maximum array length (${MAX_ARRAY_LENGTH}) exceeded`);
+                out.push(el);
+              }
+            }
           } else {
+            if (out.length >= MAX_ARRAY_LENGTH) throw new ArxThrow(`RangeError: Maximum array length (${MAX_ARRAY_LENGTH}) exceeded`);
             out.push(evalExpr(item, scope, depth));
           }
         }
@@ -300,17 +362,36 @@ export function runArx(source: string): ArxRunResult {
       case 'ternary':
         return evalExpr(expr.condition, scope, depth) ? evalExpr(expr.consequent, scope, depth) : evalExpr(expr.alternate, scope, depth);
       case 'binary': {
+        if (expr.op === '|>') {
+          const piped = evalExpr(expr.left, scope, depth);
+          if (expr.right.kind === 'call') {
+            const restArgs = expr.right.args.map((a) => evalExpr(a.value, scope, depth));
+            const allArgs = [piped, ...restArgs];
+            const builtin = invokeBuiltin(expr.right.callee, allArgs);
+            if (builtin.handled) return builtin.value;
+            const fnVal = readVar(scope, expr.right.callee);
+            if (isClosure(fnVal)) return invokeClosure(fnVal, allArgs, depth);
+            return undefined;
+          }
+          if (expr.right.kind === 'ident') {
+            const builtin = invokeBuiltin(expr.right.name, [piped]);
+            if (builtin.handled) return builtin.value;
+          }
+          const targetFn = evalExpr(expr.right, scope, depth);
+          if (isClosure(targetFn)) return invokeClosure(targetFn, [piped], depth);
+          return undefined;
+        }
         if (expr.op === '&&') { const l = evalExpr(expr.left, scope, depth); return l ? evalExpr(expr.right, scope, depth) : l; }
         if (expr.op === '||') { const l = evalExpr(expr.left, scope, depth); return l ? l : evalExpr(expr.right, scope, depth); }
         if (expr.op === '??') { const l = evalExpr(expr.left, scope, depth); return l !== null && l !== undefined ? l : evalExpr(expr.right, scope, depth); }
         const l = evalExpr(expr.left, scope, depth);
         const r = evalExpr(expr.right, scope, depth);
         switch (expr.op) {
-          case '+': return typeof l === 'string' || typeof r === 'string' ? `${String(l ?? '')}${String(r ?? '')}` : Number(l ?? 0) + Number(r ?? 0);
+          case '+': return typeof l === 'string' || typeof r === 'string' ? clampString(`${String(l ?? '')}${String(r ?? '')}`) : Number(l ?? 0) + Number(r ?? 0);
           case '-': return Number(l ?? 0) - Number(r ?? 0);
           case '*': return Number(l ?? 0) * Number(r ?? 0);
-          case '/': return Number(r ?? 0) === 0 ? 0 : Number((Number(l ?? 0) / Number(r ?? 0)).toFixed(4));
-          case '%': return Number(r ?? 0) === 0 ? 0 : Number(l ?? 0) % Number(r ?? 0);
+          case '/': return Number(l ?? 0) / Number(r ?? 0);
+          case '%': return Number(l ?? 0) % Number(r ?? 0);
           case '**': return Math.pow(Number(l ?? 0), Number(r ?? 0));
           case '==': return l == r;
           case '===': return l === r;
@@ -325,16 +406,11 @@ export function runArx(source: string): ArxRunResult {
       }
       case 'call': {
         const args = expr.args.map((a) => evalExpr(a.value, scope, depth));
-        if (expr.callee === 'std' || expr.callee === 'std.log' || expr.callee === 'print') { onLog('log', args); return undefined; }
-        if (expr.callee === 'std.warn') { onLog('warn', args); return undefined; }
-        if (expr.callee === 'std.error') { onLog('error', args); return undefined; }
-        if (expr.callee === 'std.clear') { output.length = 0; return undefined; }
-        if (expr.callee === 'upper') return String(args[0] ?? '').toUpperCase();
-        if (expr.callee === 'lower') return String(args[0] ?? '').toLowerCase();
-        if (expr.callee === 'trim') return String(args[0] ?? '').trim();
-        if (expr.callee === 'round') return Math.round(Number(args[0] ?? 0));
-        if (expr.callee === 'abs') return Math.abs(Number(args[0] ?? 0));
         if (expr.targetExpr && expr.methodName) {
+          if (expr.targetExpr.kind === 'ident' && expr.targetExpr.name === 'std') {
+            const stdBuiltin = invokeBuiltin(`std.${expr.methodName}`, args);
+            if (stdBuiltin.handled) return stdBuiltin.value;
+          }
           if (expr.targetExpr.kind === 'ident' && expr.targetExpr.name === 'Object') {
             const objRes = invokeObjectStaticMethod(expr.methodName, args);
             if (objRes.handled) return objRes.value;
@@ -346,11 +422,13 @@ export function runArx(source: string): ArxRunResult {
           const targetVal = evalExpr(expr.targetExpr, scope, depth);
           return invokeMethod(targetVal, expr.targetExpr.kind === 'ident' ? expr.targetExpr.name : null, expr.methodName, args, scope, depth);
         }
+        const builtin = invokeBuiltin(expr.callee, args);
+        if (builtin.handled) return builtin.value;
         if (models.has(expr.callee)) {
           return instantiateModel(expr.callee, args, models, onLog, (k) => readVar(scope, k));
         }
         const maybeFn = readVar(scope, expr.callee);
-        if (isClosure(maybeFn)) return invokeClosure(maybeFn, args, depth + 1);
+        if (isClosure(maybeFn)) return invokeClosure(maybeFn, args, depth);
         return undefined;
       }
       default:
@@ -398,9 +476,25 @@ export function runArx(source: string): ArxRunResult {
           scope.vars.set(n, v);
           scope.consts.add(n);
         };
-        if (stmt.destructObj && val && typeof val === 'object') for (const k of stmt.destructObj) bind(k, readProp(val, k));
-        else if (stmt.destructArr && Array.isArray(val)) stmt.destructArr.forEach((k, i) => bind(k, val[i]));
-        else bind(stmt.name, val);
+        if (stmt.destructObj && val && typeof val === 'object') {
+          const picked = new Set<string>();
+          for (const k of stmt.destructObj) {
+            picked.add(k);
+            bind(k, readProp(val, k));
+          }
+          if (stmt.destructObjRest) {
+            const restObj: Record<string, unknown> = {};
+            for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+              if (!picked.has(k) && !BLOCKED_KEYS.has(k) && k !== '__model') restObj[k] = v;
+            }
+            bind(stmt.destructObjRest, restObj);
+          }
+        } else if (stmt.destructArr && Array.isArray(val)) {
+          stmt.destructArr.forEach((k, i) => bind(k, val[i]));
+          if (stmt.destructArrRest) bind(stmt.destructArrRest, val.slice(stmt.destructArr.length));
+        } else {
+          bind(stmt.name, val);
+        }
         return { type: 'none' };
       }
       case 'assign': assignTarget(stmt.target, stmt.op, evalExpr(stmt.value, scope, depth), scope, depth); return { type: 'none' };

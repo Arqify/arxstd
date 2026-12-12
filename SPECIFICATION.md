@@ -1,18 +1,19 @@
-# ARX Language Specification — Version 1.0
+# ARX Language Specification — Version 1.2
 
 | Field | Value |
 | :--- | :--- |
 | **Language Name** | ARX (`.arx`) |
-| **Specification Version** | `1.0.0` |
+| **Specification Version** | `1.2.0` |
 | **DOI (Zenodo)** | `10.5281/zenodo.25095206` (`https://doi.org/10.5281/zenodo.25095206`) |
 | **Author** | Abdur Rahman |
 | **Organization** | Arqify (`https://arqify.com`, `https://docs.arqify.com`) |
-| **Status** | Stable Foundation Draft (Ready for Public Archival) |
+| **Status** | Active Reference Specification (v1.2) |
 | **Date** | 2026 |
-| **Execution Model** | Zero-Trust AST Sandbox + Deterministic Bidirectional Visual Canvas Sync |
+| **Execution Model** | Sandboxed AST Interpreter + Deterministic Bidirectional Visual Canvas Sync |
+| **Arithmetic & Limits** | IEEE-754 `/` & `%`, right-associative `**`, `|>` pipe, `MAX_LOOP_ITERS=2000`, `MAX_CALL_DEPTH=64`, `MAX_AST_DEPTH=64` |
 
 > [!IMPORTANT]
-> This specification formally defines the syntax, semantics, bidirectional AST mapping, and Zero-Trust security invariants of the **ARX Programming & Interface Language (v1.0)** created by **Arqify**.
+> This specification formally defines the syntax, semantics, bidirectional AST mapping, and runtime safety invariants of the **ARX Programming & Interface Language (v1.2)** created by **Arqify**.
 
 ---
 
@@ -27,7 +28,7 @@ Traditional software workflows split creation into two incompatible silos:
 ARX resolves this divide through four foundational design principles:
 1. **Single Unified Format (`.arx`):** Declarative UI layout, responsive styling (`clx` & `@tokens`), reactive state (`@state`), immutable constants (`const`), full imperative control flow, closures, error handling, and object-oriented programming (`model` / `class`) coexist cleanly in one language.
 2. **Deterministic Bidirectional AST Sync:** Every visual element on the Arqify Canvas maps deterministically to an exact `(file, startLine, endLine)` span in `.arx` source code via an AST Source-Map—enabling lossless two-way editing without regex guesswork.
-3. **Zero-Trust Execution by Default:** ARX executes exclusively through a pure AST interpreter and reactive state engine with zero `eval()`, zero `new Function()`, prototype-pollution guards, bounded loop/call-stack execution, and built-in XSS/SSRF sanitization.
+3. **Safe Execution by Default:** ARX executes through a pure AST interpreter and reactive state engine with no `eval()`, no `new Function()`, prototype-pollution guards, bounded loop/call-stack execution, and built-in XSS/SSRF sanitization.
 4. **Minimal Mutability Surface:** ARX intentionally omits legacy `var`/`let` ambiguity in favor of two explicit bindings:
    - **`@state`** — reactive, mutable state (optionally persisted via `saved(...)`).
    - **`const`** — strictly immutable constants enforced at runtime.
@@ -41,7 +42,7 @@ flowchart LR
     A["ARX Source (.arx Files)"] --> B["Lexer & Recursive-Descent Parser"]
     B --> C["Unified ARX AST + Source-Map"]
     C --> D["Blueprint Compiler"]
-    C --> E["Zero-Trust Script & OOP Runtime"]
+    C --> E["Sandboxed Script & OOP Runtime"]
     D --> F["Arqify Visual Canvas & Published Web"]
     E --> G["Reactive State Store & Live Console (std)"]
     F -->|"Lossless Decompiler + AST Source-Map"| A
@@ -172,9 +173,9 @@ During compilation, every UI node records its exact `(file, startLine, endLine, 
 
 ---
 
-## 8. Zero-Trust Sandbox Security Specification
+## 8. Runtime Safety & Resource Limits
 
-Every ARX program executes inside a hardened Zero-Trust runtime with the following non-negotiable invariants:
+Every ARX program executes inside a sandboxed AST runtime with the following invariants:
 
 1. **No Dynamic Code Evaluation:** `eval()`, `new Function()`, and arbitrary script injection are strictly absent from the compiler and runtime.
 2. **Prototype Pollution Immunity:** Keys `__proto__`, `constructor`, and `prototype` are universally rejected across object literals, member access, spread, destructuring, and state mutations.

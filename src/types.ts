@@ -69,7 +69,7 @@ export interface ArxDiagnostic {
 }
 
 export type ArxExpr =
-  | { kind: 'literal'; value: string | number | boolean | null }
+  | { kind: 'literal'; value: string | number | boolean | null; interp?: boolean }
   | { kind: 'ident'; name: string }
   | { kind: 'member'; path: string[] }
   | { kind: 'optMember'; object: ArxExpr; property: string }

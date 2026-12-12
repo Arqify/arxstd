@@ -25,7 +25,9 @@ export type ArxScriptStmt =
       declKind: 'const';
       name: string;
       destructObj?: string[];
+      destructObjRest?: string;
       destructArr?: string[];
+      destructArrRest?: string;
       init: ArxExpr;
       line: number;
       column: number;

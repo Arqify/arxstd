@@ -20,8 +20,10 @@ export function parseScriptBlock(c: ParserCursor): ArxScriptStmt[] {
   const stmts: ArxScriptStmt[] = [];
   if (!c.expect('lbrace', "Expected '{'")) return stmts;
   while (c.peek().kind !== 'rbrace' && c.peek().kind !== 'eof') {
+    const before = c.peek();
     const stmt = parseScriptStmt(c);
     if (stmt) stmts.push(stmt);
+    if (c.peek() === before) c.next();
   }
   c.expect('rbrace', "Expected '}'");
   return stmts;
@@ -112,26 +114,62 @@ function parseVarDecl(c: ParserCursor): ArxScriptStmt {
 
   if (c.match('lbrace')) {
     const destructObj: string[] = [];
+    let destructObjRest: string | undefined;
     while (c.peek().kind !== 'rbrace' && c.peek().kind !== 'eof') {
+      const before = c.peek();
+      if (c.match('spread')) {
+        const r = c.expect('ident', 'Expected rest property name');
+        if (r) destructObjRest = r.value;
+        c.match('comma');
+        break;
+      }
       const k = c.expect('ident', 'Expected destructured property');
       if (k) destructObj.push(k.value);
       c.match('comma');
+      if (c.peek() === before) c.next();
     }
     c.expect('rbrace', "Expected '}'");
     c.expect('eq', "Expected '=' in destructuring");
-    return { kind: 'varDecl', declKind, name: '', destructObj, init: parseArxExpr(c), line: tok.line, column: tok.column };
+    return {
+      kind: 'varDecl',
+      declKind,
+      name: '',
+      destructObj,
+      destructObjRest,
+      init: parseArxExpr(c),
+      line: tok.line,
+      column: tok.column,
+    };
   }
 
   if (c.match('lbracket')) {
     const destructArr: string[] = [];
+    let destructArrRest: string | undefined;
     while (c.peek().kind !== 'rbracket' && c.peek().kind !== 'eof') {
+      const before = c.peek();
+      if (c.match('spread')) {
+        const r = c.expect('ident', 'Expected rest item name');
+        if (r) destructArrRest = r.value;
+        c.match('comma');
+        break;
+      }
       const k = c.expect('ident', 'Expected destructured item');
       if (k) destructArr.push(k.value);
       c.match('comma');
+      if (c.peek() === before) c.next();
     }
     c.expect('rbracket', "Expected ']'");
     c.expect('eq', "Expected '=' in destructuring");
-    return { kind: 'varDecl', declKind, name: '', destructArr, init: parseArxExpr(c), line: tok.line, column: tok.column };
+    return {
+      kind: 'varDecl',
+      declKind,
+      name: '',
+      destructArr,
+      destructArrRest,
+      init: parseArxExpr(c),
+      line: tok.line,
+      column: tok.column,
+    };
   }
 
   const nameTok = c.expect('ident', `Expected variable name after '${declKind}'`);

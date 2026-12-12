@@ -1,5 +1,4 @@
-const BLOCKED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-const MAX_REPEAT = 100;
+import { BLOCKED_KEYS, clampString, MAX_ARRAY_LENGTH, MAX_REPEAT } from './security';
 
 export type ClosureInvoker = (fnVal: unknown, args: unknown[]) => unknown;
 export type IsClosureCheck = (val: unknown) => boolean;
@@ -64,7 +63,7 @@ export function invokeArrayMethod(
       return { handled: true, value: idx < 0 ? arr[arr.length + idx] : arr[idx] };
     }
     case 'join':
-      return { handled: true, value: arr.join(args[0] !== undefined ? String(args[0]) : ',') };
+      return { handled: true, value: clampString(arr.join(args[0] !== undefined ? String(args[0]) : ',')) };
     case 'slice':
       return {
         handled: true,
@@ -73,8 +72,14 @@ export function invokeArrayMethod(
     case 'concat': {
       const out = [...arr];
       for (const a of args) {
-        if (Array.isArray(a)) out.push(...a);
-        else out.push(a);
+        if (Array.isArray(a)) {
+          for (const el of a) {
+            if (out.length >= MAX_ARRAY_LENGTH) break;
+            out.push(el);
+          }
+        } else if (out.length < MAX_ARRAY_LENGTH) {
+          out.push(a);
+        }
       }
       return { handled: true, value: out };
     }

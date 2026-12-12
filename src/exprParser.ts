@@ -1,3 +1,4 @@
+import { MAX_AST_DEPTH } from './security';
 import type { ArxActionStmt, ArxArg, ArxDiagnostic, ArxExpr, ArxToken, ArxTokenKind } from './types';
 
 export interface ParserCursor {
@@ -8,30 +9,44 @@ export interface ParserCursor {
   readonly diagnostics: ArxDiagnostic[];
 }
 
-export function parseSimpleScalar(c: ParserCursor): string | number | boolean {
-  const t = c.peek();
-  if (t.kind === 'string') return c.next().value;
-  if (t.kind === 'number') return Number(c.next().value);
-  if (t.kind === 'ident' && t.value === 'true') {
-    c.next();
-    return true;
-  }
-  if (t.kind === 'ident' && t.value === 'false') {
-    c.next();
-    return false;
-  }
-  return c.next().value;
-}
+let activeExprDepth = 0;
 
 export function parseArxExpr(c: ParserCursor): ArxExpr {
-  const cond = parseLogicalOr(c);
-  if (c.match('question')) {
-    const consequent = parseArxExpr(c);
-    c.expect('colon', "Expected ':' in ternary expression");
-    const alternate = parseArxExpr(c);
-    return { kind: 'ternary', condition: cond, consequent, alternate };
+  if (activeExprDepth >= MAX_AST_DEPTH) {
+    const tok = c.peek();
+    c.diagnostics.push({
+      severity: 'error',
+      code: 'max_nesting_depth',
+      message: `Maximum expression nesting depth (${MAX_AST_DEPTH}) exceeded.`,
+      line: tok.line,
+      column: tok.column,
+    });
+    if (tok.kind !== 'eof') c.next();
+    return { kind: 'literal', value: null };
   }
-  return cond;
+  activeExprDepth += 1;
+  try {
+    const cond = parsePipe(c);
+    if (c.match('question')) {
+      const consequent = parseArxExpr(c);
+      c.expect('colon', "Expected ':' in ternary expression");
+      const alternate = parseArxExpr(c);
+      return { kind: 'ternary', condition: cond, consequent, alternate };
+    }
+    return cond;
+  } finally {
+    activeExprDepth -= 1;
+  }
+}
+
+function parsePipe(c: ParserCursor): ArxExpr {
+  let left = parseLogicalOr(c);
+  while (c.peek().kind === 'pipeArrow') {
+    const op = c.next().value;
+    const right = parseLogicalOr(c);
+    left = { kind: 'binary', op, left, right };
+  }
+  return left;
 }
 
 function parseLogicalOr(c: ParserCursor): ArxExpr {
@@ -106,11 +121,11 @@ function parseMultiplicative(c: ParserCursor): ArxExpr {
 }
 
 function parseExponent(c: ParserCursor): ArxExpr {
-  let left = parsePostfix(c);
-  while (c.peek().kind === 'starStar') {
+  const left = parsePostfix(c);
+  if (c.peek().kind === 'starStar') {
     const op = c.next().value;
-    const right = parsePostfix(c);
-    left = { kind: 'binary', op, left, right };
+    const right = parseExponent(c);
+    return { kind: 'binary', op, left, right };
   }
   return left;
 }
@@ -170,7 +185,7 @@ function parsePrimary(c: ParserCursor): ArxExpr {
   const tok = c.peek();
   if (tok.kind === 'minus' || tok.kind === 'bang') {
     const op = c.next().value;
-    return { kind: 'unary', op, arg: parsePostfix(c) };
+    return { kind: 'unary', op, arg: parseExponent(c) };
   }
   if (tok.kind === 'spread') {
     c.next();
@@ -199,7 +214,9 @@ function parsePrimary(c: ParserCursor): ArxExpr {
   }
   if (tok.kind === 'string' || tok.kind === 'color') {
     c.next();
-    return { kind: 'literal', value: tok.value };
+    return tok.unit === 'interp'
+      ? { kind: 'literal', value: tok.value, interp: true }
+      : { kind: 'literal', value: tok.value };
   }
   if (tok.kind === 'number') {
     c.next();
@@ -229,6 +246,7 @@ function parseObjectExpr(c: ParserCursor): ArxExpr {
   c.next();
   const entries: Array<{ key: string; value: ArxExpr; spread?: boolean }> = [];
   while (c.peek().kind !== 'rbrace' && c.peek().kind !== 'eof') {
+    const before = c.peek();
     if (c.match('spread')) {
       entries.push({ key: '...', value: parseArxExpr(c), spread: true });
       c.match('comma');
@@ -246,6 +264,7 @@ function parseObjectExpr(c: ParserCursor): ArxExpr {
       c.next();
     }
     c.match('comma');
+    if (c.peek() === before) c.next();
   }
   c.expect('rbrace', "Expected '}'");
   return { kind: 'object', entries };
@@ -255,8 +274,10 @@ function parseArrayExpr(c: ParserCursor): ArxExpr {
   c.next();
   const items: ArxExpr[] = [];
   while (c.peek().kind !== 'rbracket' && c.peek().kind !== 'eof') {
+    const before = c.peek();
     items.push(parseArxExpr(c));
     c.match('comma');
+    if (c.peek() === before) c.next();
   }
   c.expect('rbracket', "Expected ']'");
   return { kind: 'array', items };
@@ -266,8 +287,10 @@ export function parseArxArgList(c: ParserCursor): ArxArg[] {
   const args: ArxArg[] = [];
   if (!c.match('lparen')) return args;
   while (c.peek().kind !== 'rparen' && c.peek().kind !== 'eof') {
+    const before = c.peek();
     args.push(parseArxArg(c));
     c.match('comma');
+    if (c.peek() === before) c.next();
   }
   c.expect('rparen', "Expected ')'");
   return args;
@@ -275,10 +298,12 @@ export function parseArxArgList(c: ParserCursor): ArxArg[] {
 
 export function parseArxArg(c: ParserCursor): ArxArg {
   const tok = c.peek();
-  if (
-    (tok.kind === 'ident' || tok.kind === 'directive') &&
-    ((c.peek(1).kind === 'eq' && c.peek(1).value === '=') || c.peek(1).kind === 'fatArrow')
-  ) {
+  const nextTok = c.peek(1);
+  const isNamedEq = (tok.kind === 'ident' || tok.kind === 'directive') && nextTok.kind === 'eq' && nextTok.value === '=';
+  const isEventArrow =
+    nextTok.kind === 'fatArrow' &&
+    (tok.kind === 'directive' || (tok.kind === 'ident' && /^on[A-Z]/.test(tok.value)));
+  if (isNamedEq || isEventArrow) {
     const prefix = tok.kind === 'directive' ? `@${tok.value}` : tok.value;
     c.next();
     const op = c.next();

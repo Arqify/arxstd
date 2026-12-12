@@ -9,8 +9,14 @@ function isDigit(ch: string): boolean {
 }
 
 function isAlphaNum(ch: string): boolean {
+  return isAlpha(ch) || isDigit(ch);
+}
+
+function isDirectiveChar(ch: string): boolean {
   return isAlpha(ch) || isDigit(ch) || ch === '-';
 }
+
+const CSS_UNITS = new Set(['px', 'rem', 'em', 'vh', 'vw', 'ms', 's', 'deg', 'fr']);
 
 function isHexChar(ch: string): boolean {
   return isDigit(ch) || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
@@ -149,17 +155,18 @@ export function tokenizeArx(source: string): { tokens: ArxToken[]; diagnostics: 
       continue;
     }
 
-    // String literal
-    if (ch === '"' || ch === "'") {
+    // String literal ("..." or '...' or `...`)
+    if (ch === '"' || ch === "'" || ch === '`') {
       const quote = ch;
       advance();
       let str = '';
       let closed = false;
+      let hasInterp = false;
       while (i < source.length) {
         const cur = source[i];
         if (cur === '\\' && i + 1 < source.length) {
           const next = source[i + 1];
-          const escMap: Record<string, string> = { n: '\n', t: '\t', r: '\r', '\\': '\\', '"': '"', "'": "'" };
+          const escMap: Record<string, string> = { n: '\n', t: '\t', r: '\r', '\\': '\\', '"': '"', "'": "'", '`': '`', $: '$' };
           str += escMap[next] ?? next;
           advance(2);
           continue;
@@ -168,6 +175,9 @@ export function tokenizeArx(source: string): { tokens: ArxToken[]; diagnostics: 
           closed = true;
           advance();
           break;
+        }
+        if ((quote === '"' || quote === '`') && cur === '$' && source[i + 1] === '{') {
+          hasInterp = true;
         }
         str += cur;
         advance();
@@ -181,7 +191,7 @@ export function tokenizeArx(source: string): { tokens: ArxToken[]; diagnostics: 
           column: sCol,
         });
       }
-      push('string', str, sLine, sCol);
+      push('string', str, sLine, sCol, hasInterp ? 'interp' : undefined);
       continue;
     }
 
@@ -210,7 +220,7 @@ export function tokenizeArx(source: string): { tokens: ArxToken[]; diagnostics: 
     if (ch === '@') {
       advance();
       let name = '';
-      while (i < source.length && isAlphaNum(source[i])) {
+      while (i < source.length && isDirectiveChar(source[i])) {
         name += source[i];
         advance();
       }
@@ -245,12 +255,18 @@ export function tokenizeArx(source: string): { tokens: ArxToken[]; diagnostics: 
       }
       let unit = '';
       if (source[i] === '%') {
-        unit = '%';
-        advance();
-      } else if (isAlpha(source[i])) {
-        while (i < source.length && isAlpha(source[i])) {
-          unit += source[i];
+        const afterPct = source[i + 1] ?? '';
+        if (!isDigit(afterPct) && !isAlpha(afterPct) && afterPct !== '(' && afterPct !== '-' && afterPct !== ' ') {
+          unit = '%';
           advance();
+        }
+      } else if (isAlpha(source[i])) {
+        let j = i;
+        while (j < source.length && isAlpha(source[j])) j += 1;
+        const candidate = source.slice(i, j);
+        if (CSS_UNITS.has(candidate)) {
+          unit = candidate;
+          advance(candidate.length);
         }
       }
       push('number', num, sLine, sCol, unit || undefined);

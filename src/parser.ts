@@ -2,6 +2,7 @@ import { parseArxExpr, type ParserCursor } from './exprParser';
 import { tokenizeArx } from './lexer';
 import { parseModelDecl } from './modelParser';
 import { parseEnumDecl, parseScriptFnDecl, parseScriptStmt } from './scriptParser';
+import { MAX_DIAGNOSTICS } from './security';
 import type {
   ArxDiagnostic,
   ArxEnumDecl,
@@ -48,13 +49,15 @@ class ArxStandardParser implements ParserCursor {
   expect(kind: ArxTokenKind, message: string): ArxToken | null {
     const tok = this.peek();
     if (tok.kind === kind) return this.next();
-    this.diagnostics.push({
-      severity: 'error',
-      code: 'unexpected_token',
-      message: `${message} (got '${tok.value || tok.kind}').`,
-      line: tok.line,
-      column: tok.column,
-    });
+    if (this.diagnostics.length < MAX_DIAGNOSTICS) {
+      this.diagnostics.push({
+        severity: 'error',
+        code: 'unexpected_token',
+        message: `${message} (got '${tok.value || tok.kind}').`,
+        line: tok.line,
+        column: tok.column,
+      });
+    }
     return null;
   }
 
