@@ -1,9 +1,9 @@
-# ARX Standard (`arxstd` v1.0)
+# ARX Standard (`arxstd` v1.1)
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25095206.svg)](https://doi.org/10.5281/zenodo.25095206)
 [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](./LICENSE)
 
-Official **ARX Programming & Interface Language Standard (v1.0)** — Zero-Trust lexer, parser, specification, and standalone reference runtime by **Arqify**.
+Official **ARX Programming & Interface Language Standard (v1.1)** — Zero-Trust lexer, parser, specification, standard methods, and standalone reference runtime by **Arqify**.
 
 - **Website:** [arqify.com](https://arqify.com)
 - **Official Tutorial & Spec:** [docs.arqify.com](https://docs.arqify.com) · [Specification v1.0](https://docs.arqify.com/specification)
@@ -19,13 +19,13 @@ Official **ARX Programming & Interface Language Standard (v1.0)** — Zero-Trust
 std("Hello World!")
 ```
 
-## Language Highlights (v1.0)
+## Language Highlights (v1.1)
 
 - **Clean Mutability Model:** `@state` for reactive mutable state, `const` for strictly immutable constants (no legacy `var`/`let` ambiguity).
 - **Modern Control Flow:** `if (...) { } else if (...) { } else { }`, `switch / case / default`, `for (i = 0; ...)`, `for item in 1..5`, `while`, `do...while`, `break`, `continue`, and `try / catch / finally / throw`.
 - **OOP (`model` & `class`):** Primary constructors with defaults, single inheritance (`extends`), `override`, `super`, `static` members, `private` field encapsulation, and `enum`.
-- **Functional & Expressive:** First-class closures, `fn` with `return` & rest params (`...nums`), arrow lambdas `(x) => x * 2`, `.map()` / `.filter()` / `.find()` / `.reduce()`, spread (`...`), destructuring, optional chaining (`?.`), nullish coalescing (`??`), and exponent (`**`).
-- **Zero-Trust Sandbox:** Pure AST execution with zero `eval()`, zero `new Function()`, prototype-pollution immunity, and bounded loop/call-stack protection.
+- **Complete Standard Methods (v1.1):** 21 Array methods (`map`, `filter`, `reduce`, `find`, `findIndex`, `some`, `every`, `forEach`, `includes`, `indexOf`, `at`, `join`, `slice`, `concat`, `flat`, `reverse`, `sort`, `push`, `pop`, `shift`, `unshift`), 18 String methods (`trim`, `trimStart`, `trimEnd`, `toUpperCase`, `toLowerCase`, `includes`, `startsWith`, `endsWith`, `indexOf`, `slice`, `substring`, `split`, `replace`, `replaceAll`, `repeat`, `padStart`, `padEnd`, `charAt`, `at`), 7 Object methods (`Object.keys`, `Object.values`, `Object.entries`, `Object.fromEntries`, `Object.hasOwn`, `Object.assign`, `Object.freeze`), and Number formatting (`toFixed`).
+- **Zero-Trust Sandbox:** Pure AST execution with zero `eval()`, zero `new Function()`, prototype-pollution immunity, and bounded loop/call-stack/repeat/pad protection.
 
 ---
 
@@ -71,6 +71,7 @@ npm test
 npm run run:hello
 npm run run:oop
 npm run run:flow
+npm run run:methods
 ```
 
 ---

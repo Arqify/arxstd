@@ -1,4 +1,10 @@
 import {
+  invokeArrayMethod,
+  invokeNumberMethod,
+  invokeObjectStaticMethod,
+  invokeStringMethod,
+} from './methodDispatch';
+import {
   instantiateModel,
   invokeModelMethod,
   invokeModelStatic,
@@ -191,33 +197,23 @@ export function runArx(source: string): ArxRunResult {
     depth: number,
   ): unknown => {
     if (Array.isArray(targetVal)) {
-      if (method === 'map' && isClosure(args[0])) return targetVal.map((x, i) => invokeClosure(args[0] as ClosureValue, [x, i], depth + 1));
-      if (method === 'filter' && isClosure(args[0])) return targetVal.filter((x, i) => Boolean(invokeClosure(args[0] as ClosureValue, [x, i], depth + 1)));
-      if (method === 'find' && isClosure(args[0])) return targetVal.find((x, i) => Boolean(invokeClosure(args[0] as ClosureValue, [x, i], depth + 1)));
-      if (method === 'reduce' && isClosure(args[0])) {
-        let acc = args.length > 1 ? args[1] : targetVal[0];
-        for (let i = args.length > 1 ? 0 : 1; i < targetVal.length; i += 1) {
-          acc = invokeClosure(args[0] as ClosureValue, [acc, targetVal[i], i], depth + 1);
-        }
-        return acc;
-      }
-      if (method === 'includes') return targetVal.includes(args[0]);
-      if (method === 'indexOf') return targetVal.indexOf(args[0]);
-      if (method === 'join') return targetVal.join(args[0] !== undefined ? String(args[0]) : ',');
-      if (method === 'slice') return targetVal.slice(Number(args[0] ?? 0), args[1] !== undefined ? Number(args[1]) : undefined);
-      if (method === 'reverse') return [...targetVal].reverse();
-      if (method === 'push') {
-        const next = [...targetVal, ...args];
-        if (identName) writeVar(scope, identName, next);
-        return next.length;
-      }
+      const res = invokeArrayMethod(
+        targetVal,
+        method,
+        args,
+        isClosure,
+        (fnVal, callArgs) => invokeClosure(fnVal as ClosureValue, callArgs, depth + 1),
+        identName ? (next) => writeVar(scope, identName, next) : undefined,
+      );
+      if (res.handled) return res.value;
     }
     if (typeof targetVal === 'string') {
-      if (method === 'toUpperCase' || method === 'upper') return targetVal.toUpperCase();
-      if (method === 'toLowerCase' || method === 'lower') return targetVal.toLowerCase();
-      if (method === 'trim') return targetVal.trim();
-      if (method === 'includes') return targetVal.includes(String(args[0] ?? ''));
-      if (method === 'split') return targetVal.split(String(args[0] ?? ''));
+      const res = invokeStringMethod(targetVal, method, args);
+      if (res.handled) return res.value;
+    }
+    if (typeof targetVal === 'number') {
+      const res = invokeNumberMethod(targetVal, method, args);
+      if (res.handled) return res.value;
     }
     if (targetVal && typeof targetVal === 'object' && !Array.isArray(targetVal)) {
       const rec = targetVal as Record<string, unknown>;
@@ -339,6 +335,10 @@ export function runArx(source: string): ArxRunResult {
         if (expr.callee === 'round') return Math.round(Number(args[0] ?? 0));
         if (expr.callee === 'abs') return Math.abs(Number(args[0] ?? 0));
         if (expr.targetExpr && expr.methodName) {
+          if (expr.targetExpr.kind === 'ident' && expr.targetExpr.name === 'Object') {
+            const objRes = invokeObjectStaticMethod(expr.methodName, args);
+            if (objRes.handled) return objRes.value;
+          }
           if (expr.targetExpr.kind === 'ident' && models.has(expr.targetExpr.name)) {
             const st = invokeModelStatic(expr.targetExpr.name, expr.methodName, args, models, onLog);
             if (st.found) return st.value;

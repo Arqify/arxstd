@@ -1,7 +1,7 @@
 {
   "name": "arxstd",
-  "version": "1.0.0",
-  "description": "Official ARX Programming & Interface Language Standard (v1.0) — Zero-Trust parser, specification, and reference runtime by Arqify.",
+  "version": "1.1.0",
+  "description": "Official ARX Programming & Interface Language Standard (v1.1) — Zero-Trust parser, specification, standard methods, and reference runtime by Arqify.",
   "main": "src/index.ts",
   "types": "src/index.ts",
   "license": "MIT",
@@ -16,6 +16,7 @@
     "run:hello": "tsx src/cli.ts examples/hello.arx",
     "run:oop": "tsx src/cli.ts examples/oop.arx",
     "run:flow": "tsx src/cli.ts examples/control-flow.arx",
+    "run:methods": "tsx src/cli.ts examples/methods.arx",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

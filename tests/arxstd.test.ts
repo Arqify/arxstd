@@ -160,3 +160,33 @@ try {
     "encap: Error: Cannot access private field 'secret' on DiscountProduct",
   ]);
 });
+
+test('ARX Standard v1.1 supports complete Array, String, Object, and Number methods', () => {
+  const res = runArx(`
+@state list = ["Rose", "Tulip"]
+list.push("Orchid")
+list.unshift("Lily")
+const last = list.pop()
+const first = list.shift()
+const nums = [30, 10, 20]
+std("arr:", list.join("-"), last, first, nums.sort().join(","), nums.some((n) => n > 25), nums.every((n) => n > 0), nums.findIndex((n) => n == 20), nums.at(-1))
+std("flat:", [[1, 2], [3, 4]].flat().join("."))
+
+const s = "  Golden Lotus  "
+std("str:", s.trim().startsWith("Golden"), s.trim().endsWith("Lotus"), "a-b-c".replaceAll("-", "/"), "7".padStart(3, "0"), "*".repeat(3), "abc".at(-1))
+
+const obj = { a: 1, b: 2 }
+const merged = Object.assign(obj, { c: 3 })
+const rebuilt = Object.fromEntries([["x", 9]])
+std("obj:", Object.keys(obj).join(","), Object.values(obj).join(","), Object.hasOwn(obj, "a"), merged.c, rebuilt.x)
+std("num:", (3.14159).toFixed(2))
+`);
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.output.map((e) => e.message), [
+    'arr: Rose-Tulip Orchid Lily 10,20,30 true true 2 20',
+    'flat: 1.2.3.4',
+    'str: true true a/b/c 007 *** c',
+    'obj: a,b 1,2 true 3 9',
+    'num: 3.14',
+  ]);
+});

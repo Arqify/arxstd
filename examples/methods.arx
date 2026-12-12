@@ -1,0 +1,23 @@
+// ARX v1.1 — Standard Array, String, Object & Number Methods
+
+@state flowers = ["Rose", "Tulip", "Lotus"]
+flowers.push("Orchid")
+flowers.unshift("Lily")
+const popped = flowers.pop()
+std("Flowers:", flowers.join(" · "), "| Popped:", popped)
+
+const scores = [40, 15, 85, 25]
+std("Sorted:", scores.sort().join(", "), "| At(-1):", flowers.at(-1))
+std("Some > 50:", scores.some((n) => n > 50), "| Every > 0:", scores.every((n) => n > 0))
+std("Flat:", [[1, 2], [3, 4]].flat().join("-"))
+
+const title = "  Golden Lotus Studio  "
+std("Trim:", title.trim(), "| ReplaceAll:", "a-b-c".replaceAll("-", "/"))
+std("PadStart:", "42".padStart(5, "0"), "| Repeat:", "*".repeat(3))
+
+const flower = { name: "Orchid", petals: 6, price: 35 }
+std("Keys:", Object.keys(flower).join(", "))
+std("HasOwn price:", Object.hasOwn(flower, "price"))
+const merged = Object.assign(flower, { inStock: true })
+std("Merged inStock:", merged.inStock)
+std("Pi:", (3.14159).toFixed(2))
