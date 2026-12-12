@@ -1,6 +1,6 @@
 {
   "name": "@arqify/arxstd",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "ARX Programming & Interface Language Standard (v1.2) — lexer, parser, specification, standard methods, and standalone AST reference runtime by Arqify.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
