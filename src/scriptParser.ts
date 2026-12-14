@@ -1,4 +1,4 @@
-import { parseArxExpr, type ParserCursor } from './exprParser';
+import { parseArxExpr, registerLambdaBlockParser, type ParserCursor } from './exprParser';
 import type {
   ArxEnumDecl,
   ArxExpr,
@@ -28,6 +28,8 @@ export function parseScriptBlock(c: ParserCursor): ArxScriptStmt[] {
   c.expect('rbrace', "Expected '}'");
   return stmts;
 }
+
+registerLambdaBlockParser(parseScriptBlock);
 
 export function parseEnumDecl(c: ParserCursor): ArxEnumDecl | null {
   const start = c.next();
@@ -256,7 +258,7 @@ function parseForStmt(c: ParserCursor): ArxScriptStmt {
   const p2 = c.peek(2);
   const isDeclOf =
     p0.kind === 'ident' &&
-    p0.value === 'const' &&
+    (p0.value === 'const' || p0.value === 'let') &&
     p1.kind === 'ident' &&
     p2.kind === 'ident' &&
     (p2.value === 'of' || p2.value === 'in');

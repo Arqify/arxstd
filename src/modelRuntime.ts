@@ -136,10 +136,14 @@ function evalModelExpr(expr: ArxExpr, ctx: ModelEvalCtx): unknown {
       return typeof expr.value === 'string' ? interpolateTemplate(expr.value, ctx) : expr.value;
     case 'ident':
       return resolveIdent(expr.name, ctx);
-    case 'member':
-      return expr.path[0] === 'this'
-        ? readPath(ctx.instance, expr.path.slice(1))
-        : readPath(resolveIdent(expr.path[0], ctx), expr.path.slice(1));
+    case 'member': {
+      if (expr.path[0] === 'this') return readPath(ctx.instance, expr.path.slice(1));
+      if (expr.path.length === 2 && ctx.models.has(expr.path[0])) {
+        const st = readModelStatic(expr.path[0], expr.path[1], ctx.models, ctx.onLog);
+        if (st.found) return st.value;
+      }
+      return readPath(resolveIdent(expr.path[0], ctx), expr.path.slice(1));
+    }
     case 'unary': {
       const inner = evalModelExpr(expr.arg, ctx);
       if (expr.op === '-') return -Number(inner ?? 0);

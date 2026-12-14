@@ -75,7 +75,7 @@ export type ArxExpr =
   | { kind: 'optMember'; object: ArxExpr; property: string }
   | { kind: 'index'; object: ArxExpr; index: ArxExpr }
   | { kind: 'spread'; arg: ArxExpr }
-  | { kind: 'lambda'; params: string[]; body: ArxExpr }
+  | { kind: 'lambda'; params: string[]; body: ArxExpr; bodyStmts?: ArxScriptStmt[] }
   | { kind: 'binary'; op: string; left: ArxExpr; right: ArxExpr }
   | { kind: 'unary'; op: string; arg: ArxExpr }
   | { kind: 'call'; callee: string; targetExpr?: ArxExpr; methodName?: string; args: ArxArg[] }

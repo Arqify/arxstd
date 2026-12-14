@@ -1,8 +1,10 @@
 import {
   invokeArrayMethod,
+  invokeMathStaticMethod,
   invokeNumberMethod,
   invokeObjectStaticMethod,
   invokeStringMethod,
+  readMathConstant,
 } from './methodDispatch';
 import {
   instantiateModel,
@@ -290,6 +292,9 @@ export function runArx(source: string): ArxRunResult {
       case 'ident': return readVar(scope, expr.name);
       case 'member': {
         const head = expr.path[0];
+        if (head === 'Math' && expr.path.length === 2) {
+          return readMathConstant(expr.path[1]);
+        }
         if (expr.path.length === 2 && models.has(head)) {
           const st = readModelStatic(head, expr.path[1], models, onLog);
           if (st.found) return st.value;
@@ -309,7 +314,13 @@ export function runArx(source: string): ArxRunResult {
         return obj && typeof obj === 'object' ? readProp(obj, String(idx)) : undefined;
       }
       case 'lambda':
-        return { __arxClosure: true, params: expr.params.map((name) => ({ name })), body: [], returnExpr: expr.body, closureScope: scope } satisfies ClosureValue;
+        return {
+          __arxClosure: true,
+          params: expr.params.map((name) => ({ name })),
+          body: expr.bodyStmts ?? [],
+          returnExpr: expr.bodyStmts ? undefined : expr.body,
+          closureScope: scope,
+        } satisfies ClosureValue;
       case 'array': {
         const out: unknown[] = [];
         for (const item of expr.items) {
@@ -415,6 +426,10 @@ export function runArx(source: string): ArxRunResult {
             const objRes = invokeObjectStaticMethod(expr.methodName, args);
             if (objRes.handled) return objRes.value;
           }
+          if (expr.targetExpr.kind === 'ident' && expr.targetExpr.name === 'Math') {
+            const mathRes = invokeMathStaticMethod(expr.methodName, args);
+            if (mathRes.handled) return mathRes.value;
+          }
           if (expr.targetExpr.kind === 'ident' && models.has(expr.targetExpr.name)) {
             const st = invokeModelStatic(expr.targetExpr.name, expr.methodName, args, models, onLog);
             if (st.found) return st.value;
@@ -436,32 +451,65 @@ export function runArx(source: string): ArxRunResult {
     }
   };
 
-  const assignTarget = (target: ArxExpr, op: string, val: unknown, scope: ScopeFrame, depth: number): void => {
+  const assignTarget = (
+    target: ArxExpr,
+    op: string,
+    val: unknown,
+    scope: ScopeFrame,
+    depth: number,
+    allowConstMutation = false,
+  ): void => {
     if (target.kind === 'ident') {
-      writeVar(scope, target.name, applyCompound(op, readVar(scope, target.name), val));
-      return;
-    }
-    if (target.kind === 'index' && target.object.kind === 'ident') {
-      const arr = readVar(scope, target.object.name);
-      const idx = evalExpr(target.index, scope, depth);
-      const frame = findScope(scope, target.object.name);
-      if (Array.isArray(arr)) {
-        const copy = [...arr];
-        copy[Number(idx)] = applyCompound(op, copy[Number(idx)], val);
-        if (frame) frame.vars.set(target.object.name, copy);
-        else stateStore.set(target.object.name, copy);
+      const next = applyCompound(op, readVar(scope, target.name), val);
+      if (allowConstMutation) {
+        const frame = findScope(scope, target.name);
+        if (frame) frame.vars.set(target.name, next);
+        else stateStore.set(target.name, next);
+      } else {
+        writeVar(scope, target.name, next);
       }
       return;
     }
-    if (target.kind === 'member' && target.path.length === 2) {
-      const [rootName, prop] = target.path;
-      const obj = readVar(scope, rootName);
+    if (target.kind === 'index') {
+      const container = evalExpr(target.object, scope, depth);
+      const idx = evalExpr(target.index, scope, depth);
+      if (Array.isArray(container)) {
+        const copy = [...container];
+        copy[Number(idx)] = applyCompound(op, copy[Number(idx)], val);
+        assignTarget(target.object, '=', copy, scope, depth, true);
+      } else if (container && typeof container === 'object' && !BLOCKED_KEYS.has(String(idx))) {
+        const copy = { ...(container as Record<string, unknown>) };
+        copy[String(idx)] = applyCompound(op, copy[String(idx)], val);
+        assignTarget(target.object, '=', copy, scope, depth, true);
+      }
+      return;
+    }
+    if (target.kind === 'optMember') {
+      const container = evalExpr(target.object, scope, depth);
+      const prop = target.property;
+      if (container && typeof container === 'object' && !Array.isArray(container) && !BLOCKED_KEYS.has(prop)) {
+        const rec = container as Record<string, unknown>;
+        if (typeof rec.__model === 'string' && isPrivateField(rec.__model, prop, models)) {
+          throw new ArxThrow(`Error: Cannot mutate private field '${prop}' on ${rec.__model}`);
+        }
+        assignTarget(target.object, '=', { ...rec, [prop]: applyCompound(op, rec[prop], val) }, scope, depth, true);
+      }
+      return;
+    }
+    if (target.kind === 'member' && target.path.length >= 2) {
+      const parentPath = target.path.slice(0, -1);
+      const prop = target.path[target.path.length - 1];
+      const parentExpr: ArxExpr =
+        parentPath.length === 1
+          ? { kind: 'ident', name: parentPath[0] }
+          : { kind: 'member', path: parentPath };
+      const obj = evalExpr(parentExpr, scope, depth);
       if (obj && typeof obj === 'object' && !Array.isArray(obj) && !BLOCKED_KEYS.has(prop)) {
         const rec = obj as Record<string, unknown>;
         if (typeof rec.__model === 'string' && isPrivateField(rec.__model, prop, models)) {
           throw new ArxThrow(`Error: Cannot mutate private field '${prop}' on ${rec.__model}`);
         }
-        writeVar(scope, rootName, { ...rec, [prop]: applyCompound(op, rec[prop], val) });
+        assignTarget(parentExpr, '=', { ...rec, [prop]: applyCompound(op, rec[prop], val) }, scope, depth, true);
       }
     }
   };
@@ -562,7 +610,7 @@ export function runArx(source: string): ArxRunResult {
       }
       case 'forOf': {
         const list = evalExpr(stmt.iterable, scope, depth);
-        const items = Array.isArray(list) ? list : [];
+        const items = Array.isArray(list) ? list : typeof list === 'string' ? [...list] : [];
         let iters = 0;
         for (const item of items) {
           if (++iters > MAX_LOOP_ITERS) throw new ArxThrow('Error: Loop iteration limit exceeded (2000)');

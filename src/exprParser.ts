@@ -1,5 +1,10 @@
 import { MAX_AST_DEPTH } from './security';
-import type { ArxActionStmt, ArxArg, ArxDiagnostic, ArxExpr, ArxToken, ArxTokenKind } from './types';
+import type { ArxActionStmt, ArxArg, ArxDiagnostic, ArxExpr, ArxScriptStmt, ArxToken, ArxTokenKind } from './types';
+
+let lambdaBlockParser: ((c: ParserCursor) => ArxScriptStmt[]) | null = null;
+export function registerLambdaBlockParser(fn: (c: ParserCursor) => ArxScriptStmt[]): void {
+  lambdaBlockParser = fn;
+}
 
 export interface ParserCursor {
   peek(offset?: number): ArxToken;
@@ -204,6 +209,10 @@ function parsePrimary(c: ParserCursor): ArxExpr {
       params.push(c.next().value);
     }
     c.expect('fatArrow', "Expected '=>'");
+    if (c.peek().kind === 'lbrace' && lambdaBlockParser) {
+      const bodyStmts = lambdaBlockParser(c);
+      return { kind: 'lambda', params, body: { kind: 'literal', value: null }, bodyStmts };
+    }
     return { kind: 'lambda', params, body: parseArxExpr(c) };
   }
   if (tok.kind === 'lparen') {

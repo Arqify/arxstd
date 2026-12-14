@@ -58,6 +58,8 @@ export function invokeArrayMethod(
       return { handled: true, value: arr.includes(args[0]) };
     case 'indexOf':
       return { handled: true, value: arr.indexOf(args[0]) };
+    case 'lastIndexOf':
+      return { handled: true, value: arr.lastIndexOf(args[0]) };
     case 'at': {
       const idx = Math.trunc(Number(args[0] ?? 0));
       return { handled: true, value: idx < 0 ? arr[arr.length + idx] : arr[idx] };
@@ -124,6 +126,22 @@ export function invokeArrayMethod(
       mutateTarget?.(next);
       return { handled: true, value: next.length };
     }
+    case 'splice': {
+      const copy = [...arr];
+      const start = Math.trunc(Number(args[0] ?? 0));
+      const delCount = args.length > 1 ? Math.trunc(Number(args[1] ?? 0)) : copy.length - start;
+      const removed = copy.splice(start, delCount, ...args.slice(2));
+      mutateTarget?.(copy);
+      return { handled: true, value: removed };
+    }
+    case 'fill': {
+      const copy = [...arr];
+      const start = args[1] !== undefined ? Math.trunc(Number(args[1])) : 0;
+      const end = args[2] !== undefined ? Math.trunc(Number(args[2])) : copy.length;
+      copy.fill(args[0], start, end);
+      mutateTarget?.(copy);
+      return { handled: true, value: copy };
+    }
     default:
       return { handled: false, value: undefined };
   }
@@ -151,6 +169,12 @@ export function invokeStringMethod(str: string, method: string, args: unknown[])
       return { handled: true, value: str.endsWith(String(args[0] ?? '')) };
     case 'indexOf':
       return { handled: true, value: str.indexOf(String(args[0] ?? '')) };
+    case 'lastIndexOf':
+      return { handled: true, value: str.lastIndexOf(String(args[0] ?? '')) };
+    case 'charCodeAt':
+      return { handled: true, value: str.charCodeAt(Math.trunc(Number(args[0] ?? 0))) };
+    case 'concat':
+      return { handled: true, value: str.concat(...args.map((a) => String(a ?? ''))) };
     case 'slice':
       return {
         handled: true,
@@ -254,5 +278,44 @@ export function invokeObjectStaticMethod(method: string, args: unknown[]): { han
       return { handled: true, value: isPlain ? { ...(first as Record<string, unknown>) } : first };
     default:
       return { handled: false, value: undefined };
+  }
+}
+
+export function readMathConstant(prop: string): number | undefined {
+  switch (prop) {
+    case 'PI': return Math.PI;
+    case 'E': return Math.E;
+    case 'SQRT2': return Math.SQRT2;
+    case 'LN2': return Math.LN2;
+    case 'LN10': return Math.LN10;
+    default: return undefined;
+  }
+}
+
+export function invokeMathStaticMethod(method: string, args: unknown[]): { handled: boolean; value: unknown } {
+  const nums = args.map((a) => Number(a));
+  const a0 = nums[0] ?? 0;
+  const a1 = nums[1] ?? 0;
+  switch (method) {
+    case 'floor': return { handled: true, value: Math.floor(a0) };
+    case 'ceil': return { handled: true, value: Math.ceil(a0) };
+    case 'round': return { handled: true, value: Math.round(a0) };
+    case 'trunc': return { handled: true, value: Math.trunc(a0) };
+    case 'abs': return { handled: true, value: Math.abs(a0) };
+    case 'sign': return { handled: true, value: Math.sign(a0) };
+    case 'min': return { handled: true, value: nums.length > 0 ? Math.min(...nums) : Infinity };
+    case 'max': return { handled: true, value: nums.length > 0 ? Math.max(...nums) : -Infinity };
+    case 'sqrt': return { handled: true, value: Math.sqrt(a0) };
+    case 'pow': return { handled: true, value: Math.pow(a0, a1) };
+    case 'random': return { handled: true, value: Math.random() };
+    case 'sin': return { handled: true, value: Math.sin(a0) };
+    case 'cos': return { handled: true, value: Math.cos(a0) };
+    case 'tan': return { handled: true, value: Math.tan(a0) };
+    case 'atan2': return { handled: true, value: Math.atan2(a0, a1) };
+    case 'hypot': return { handled: true, value: Math.hypot(...nums) };
+    case 'log': return { handled: true, value: Math.log(a0) };
+    case 'exp': return { handled: true, value: Math.exp(a0) };
+    case 'clamp': return { handled: true, value: Math.min(nums[2] ?? 100, Math.max(a1, a0)) };
+    default: return { handled: false, value: undefined };
   }
 }
