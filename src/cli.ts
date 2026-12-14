@@ -120,8 +120,8 @@ EXAMPLES
 
 DOCS & ECOSYSTEM
   Docs:       https://docs.arqify.com
-  Playground: https://arqify.org/docs/playground
-  Desktop:    https://arqify.org/download
+  Playground: https://arqify.com/docs/playground
+  Desktop:    https://arqify.com/download
   Package:    @arqify/arxstd (MIT)
 `);
 }
@@ -143,7 +143,7 @@ Commands: arx, std, create-arx
 Runtime:  Node ${process.version} (${process.platform}/${process.arch})
 CWD:      ${process.cwd()}
 Docs:     https://docs.arqify.com
-Desktop:  https://arqify.org/download`);
+Desktop:  https://arqify.com/download`);
     return;
   }
 
