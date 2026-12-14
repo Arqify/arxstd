@@ -19,7 +19,7 @@ function printBanner(): void {
   ███████║██████╔╝ ╚███╔╝
   ██╔══██║██╔══██╗ ██╔██╗
   ██║  ██║██║  ██║██╔╝ ██╗
-  ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝  create-arx-app v${ver}
+  ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝  arxstd v${ver}
 `;
   console.log(process.stdout.isTTY ? `\x1b[1m\x1b[37m${art}\x1b[0m` : art);
 }
@@ -130,8 +130,8 @@ function main(): void {
   if (argv.includes('--help') || argv.includes('-h') || argv[0] === 'help') {
     printBanner();
     console.log(`Usage:
-  npx create-arx-app@latest [project-name] [options]
-  create-arx-app [project-name] [options]
+  npx @arqify/arxstd [project-name] [options]
+  arxstd [project-name] [options]
 
 Options:
   --web | --app        Web App starter (SPA + SSG)
