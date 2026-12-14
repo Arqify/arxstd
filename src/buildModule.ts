@@ -73,10 +73,35 @@ function extractTopConstsAndLets(source: string): string[] {
   const ifaceIdx = source.search(/<interface\b/i);
   const header = ifaceIdx >= 0 ? source.slice(0, ifaceIdx) : source;
   const lines: string[] = [];
-  const re = /^\s*(const|let)\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(.+)$/gm;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(header)) !== null) {
-    lines.push(`${m[1]} ${m[2]} = ${m[3].trim()};`);
+  let braceDepth = 0;
+  for (const rawLine of header.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (braceDepth === 0) {
+      const m = /^(const|let)\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(.+)$/.exec(trimmed);
+      if (m) {
+        lines.push(`${m[1]} ${m[2]} = ${m[3].trim()};`);
+      }
+    }
+    let inStr: string | null = null;
+    for (let i = 0; i < rawLine.length; i += 1) {
+      const ch = rawLine[i];
+      if (inStr) {
+        if (ch === '\\') {
+          i += 1;
+        } else if (ch === inStr) {
+          inStr = null;
+        }
+        continue;
+      }
+      if (ch === '/' && rawLine[i + 1] === '/') break;
+      if (ch === '"' || ch === "'" || ch === '`') {
+        inStr = ch;
+      } else if (ch === '{') {
+        braceDepth += 1;
+      } else if (ch === '}') {
+        braceDepth = Math.max(0, braceDepth - 1);
+      }
+    }
   }
   return lines;
 }
