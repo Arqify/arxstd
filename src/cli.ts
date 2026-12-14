@@ -17,17 +17,84 @@ function readFlagValue(args: string[], flag: string): string | undefined {
   return undefined;
 }
 
-function printHelp(): void {
-  console.log(`ARX CLI v1.3 (@arqify/arxstd) - supports both 'arx' and 'std' commands
+function printCommandHelp(topic?: string): void {
+  if (topic === 'new' || topic === 'create') {
+    console.log(`arx new - Create a new native local ARX project
 
 Usage:
-  arx <file.arx> | std <file.arx>                       Run an ARX script file
-  arx new <name> [--web | --game | --video] [--dir <p>] Create a new local ARX project (alias: create)
-  arx delete <name> --yes [--dir <path>]                Safely delete a verified ARX project (alias: rm)
-  arx list [--dir <path>]                               List ARX projects in workspace (alias: ls)
-  arx check [projectDir | file.arx]                     Validate ARX syntax & diagnostics
-  arx mcp [--dir <path>]                                Start offline Zero-Trust Local MCP server
-  arx --version | std --version                         Show ARX CLI version
+  arx new <name> [--web | --game | --video] [--dir <workspace>]
+  std new <name> [--web | --game | --video] [--dir <workspace>]
+
+Templates:
+  --web     Web app with <interface>, <div>, className, @tokens, and components/ (default)
+  --game    2D game starter with @every loop, Math.*, and reactive board
+  --video   Multi-scene @video motion timeline starter (1080x1920, 60fps)
+
+Examples:
+  arx new my-shop --web
+  arx new pixel-rabbit --game --dir G:\\Projects
+  arx new launch-reel --video
+`);
+    return;
+  }
+  if (topic === 'mcp') {
+    console.log(`arx mcp - Start Zero-Trust offline Local MCP server (stdio JSON-RPC 2.0)
+
+Usage:
+  arx mcp [--dir <workspace>]
+
+MCP Client Config (Claude Desktop / Cursor / Antigravity):
+  {
+    "mcpServers": {
+      "arx-local": {
+        "command": "arx",
+        "args": ["mcp", "--dir", "G:\\\\Projects"]
+      }
+    }
+  }
+`);
+    return;
+  }
+  console.log(`
+  ARX CLI v1.3.0 (@arqify/arxstd)
+  Unified ARX Language Runtime, Project Manager & Zero-Trust Local MCP
+
+USAGE
+  arx <command> [options]
+  std <command> [options]
+
+COMMANDS
+  <file.arx>                          Run an ARX script file directly
+  new <name> [flags]                  Create a new local ARX project (alias: create)
+  check [projectDir | file.arx]       Validate ARX syntax and Zero-Trust diagnostics
+  list [--dir <path>]                 List verified ARX projects in workspace (alias: ls)
+  delete <name> --yes [--dir <path>]  Safely delete a verified ARX project (alias: rm)
+  mcp [--dir <path>]                  Start offline Zero-Trust Local MCP server
+  info                                Show package, runtime, and environment details
+  help [command]                      Show help for CLI or a specific command (new, mcp)
+
+TEMPLATES (for 'arx new')
+  --web                               Website & App starter (default)
+  --game                              2D Game starter (@every loop + Math.*)
+  --video                             Motion Video starter (@video + scenes + animate)
+
+GLOBAL FLAGS
+  --dir <path>                        Target workspace directory (defaults to current folder)
+  --yes, -y                           Confirm destructive operations (required for delete)
+  --version, -v                       Print CLI version
+  --help, -h                          Print help message
+
+EXAMPLES
+  arx new my-app --web
+  arx new rabbit-game --game --dir G:\\Projects
+  arx check G:\\Projects\\rabbit-game
+  arx list --dir G:\\Projects
+  arx rm my-app --yes
+
+DOCS & ECOSYSTEM
+  Docs:       https://docs.arqify.com
+  Playground: https://arqify.org/docs/playground
+  Package:    @arqify/arxstd (MIT)
 `);
 }
 
@@ -37,7 +104,16 @@ function main(): void {
   const dirFlag = readFlagValue(argv, '--dir');
 
   if (!cmd || cmd === 'help' || cmd === '--help' || cmd === '-h') {
-    printHelp();
+    printCommandHelp(cmd === 'help' ? argv[1] : undefined);
+    return;
+  }
+
+  if (cmd === 'info') {
+    console.log(`Package:  @arqify/arxstd v1.3.0
+Commands: arx, std, create-arx
+Runtime:  Node ${process.version} (${process.platform}/${process.arch})
+CWD:      ${process.cwd()}
+Docs:     https://docs.arqify.com`);
     return;
   }
 
