@@ -127,6 +127,43 @@ function parseStyleObject(rawObj: string): string {
   return decls.join(';');
 }
 
+function replaceStyleAttrs(input: string): string {
+  let out = '';
+  let i = 0;
+  while (i < input.length) {
+    if (input.startsWith('style={', i)) {
+      let j = i + 7;
+      let depth = 1;
+      let inStr: string | null = null;
+      while (j < input.length && depth > 0) {
+        const ch = input[j];
+        if (inStr) {
+          if (ch === '\\') {
+            j += 2;
+            continue;
+          }
+          if (ch === inStr) inStr = null;
+        } else {
+          if (ch === '"' || ch === "'") inStr = ch;
+          else if (ch === '{') depth += 1;
+          else if (ch === '}') depth -= 1;
+        }
+        j += 1;
+      }
+      const rawObj = input.slice(i + 7, j - 1);
+      const css = parseStyleObject(rawObj);
+      out += css.includes('{{')
+        ? `data-arx-style="${escapeHtml(css)}"`
+        : `style="${escapeHtml(css)}"`;
+      i = j;
+      continue;
+    }
+    out += input[i];
+    i += 1;
+  }
+  return out;
+}
+
 function compileMarkupToHtml(source: string): { title: string; bodyHtml: string; clickHandlers: string[] } {
   const ifaceMatch = /<interface\b([^>]*)>([\s\S]*?)<\/interface>/i.exec(source);
   const titleMatch = ifaceMatch ? /title\s*=\s*["']([^"']+)["']/.exec(ifaceMatch[1]) : null;
@@ -165,11 +202,7 @@ function compileMarkupToHtml(source: string): { title: string; bodyHtml: string;
     return `data-arx-click="${idx}"`;
   });
   // Convert style={ ... } to style="..." (preserving {{expr}} in data-arx-style if dynamic)
-  inner = inner.replace(/style=\{\s*([\s\S]*?)\s*\}/g, (_m, rawObj: string) => {
-    const css = parseStyleObject(rawObj);
-    if (css.includes('{{')) return `data-arx-style="${escapeHtml(css)}"`;
-    return `style="${escapeHtml(css)}"`;
-  });
+  inner = replaceStyleAttrs(inner);
   // Convert clx/class/className="..." into inline style or merged class
   inner = inner.replace(/\b(?:clx|className|class)="([^"]*)"/g, (_m, cls: string) => {
     const css = compileClxToCss(cls);
