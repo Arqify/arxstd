@@ -8,6 +8,7 @@ import {
   checkArxProject,
   createArxProject,
   deleteArxProject,
+  initArxProjectConfig,
   listArxProjects,
 } from './projectCommands';
 import type { ArxProjectTemplate } from './projectTemplates';
@@ -89,7 +90,8 @@ COMMANDS
   repl                                Start interactive ARX terminal (write & run code live)
   -e "<code>"                         Evaluate a one-line ARX expression/script
   new <name> [flags]                  Create a new local ARX project (alias: create)
-  dev [projectDir] [--port <n>]       Start localhost dev server with live auto-reload
+  init [dir]                          Create .config.std in an existing folder
+  dev [projectDir] [--port <n>]       Start localhost dev server with live auto-reload (requires .config.std)
   build [projectDir] [--out <dir>]    Build compressed SPA/SSG bundle + assets + .env guard
   start [projectDir] [--port <n>]     Serve compiled production dist/ locally
   check [projectDir | file.arx]       Validate ARX syntax and Zero-Trust diagnostics
@@ -199,6 +201,17 @@ Desktop:  https://arqify.com/download`);
     for (const p of projects) {
       console.log(`- ${p.name} [${p.mode}] (${p.arxFileCount} .arx files) -> ${p.path}`);
     }
+    return;
+  }
+
+  if (cmd === 'init') {
+    const target = argv[1] && !argv[1].startsWith('--') ? argv[1] : dirFlag;
+    const res = initArxProjectConfig(target);
+    if (!res.ok) {
+      console.error(`Error: ${res.error}`);
+      process.exit(1);
+    }
+    console.log(`Initialized ARX project config: ${res.configPath}`);
     return;
   }
 

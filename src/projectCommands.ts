@@ -3,6 +3,7 @@ import path from 'node:path';
 import { tokenizeArx } from './lexer';
 import { parseArx } from './parser';
 import {
+  ARX_CONFIG_FILENAME,
   isVerifiedArxProjectDir,
   resolveSafeFileInProject,
   resolveSafeProjectDir,
@@ -144,7 +145,9 @@ export function listArxProjects(workspaceDir?: string): ProjectSummary[] {
     if (!entry.isDirectory() || entry.isSymbolicLink() || entry.name.startsWith('.')) continue;
     const full = path.join(workspace, entry.name);
     if (!isVerifiedArxProjectDir(full)) continue;
-    const cfg = fs.readFileSync(path.join(full, '.config'), 'utf8');
+    const stdCfgPath = path.join(full, ARX_CONFIG_FILENAME);
+    const cfgPath = fs.existsSync(stdCfgPath) ? stdCfgPath : path.join(full, '.config');
+    const cfg = fs.readFileSync(cfgPath, 'utf8');
     const modeMatch = /mode\s*=\s*"([^"]+)"/.exec(cfg);
     out.push({
       name: entry.name,
@@ -154,6 +157,38 @@ export function listArxProjects(workspaceDir?: string): ProjectSummary[] {
     });
   }
   return out;
+}
+
+export function initArxProjectConfig(targetDir?: string): {
+  ok: boolean;
+  configPath: string;
+  error?: string;
+} {
+  try {
+    const dir = resolveSafeWorkspaceRoot(targetDir);
+    if (!fs.existsSync(dir)) {
+      return { ok: false, configPath: '', error: `Directory does not exist: ${dir}` };
+    }
+    const configPath = path.join(dir, ARX_CONFIG_FILENAME);
+    if (fs.existsSync(configPath)) {
+      return { ok: true, configPath };
+    }
+    const name = path.basename(dir) || 'arx-project';
+    const content = [
+      `name = "${name}"`,
+      'mode = "website"',
+      'template = "web"',
+      'entry = "app.arx"',
+      'syntax = "tag"',
+      'styling = "clx"',
+      'version = "1.3"',
+      '',
+    ].join('\n');
+    fs.writeFileSync(configPath, content, 'utf8');
+    return { ok: true, configPath };
+  } catch (err) {
+    return { ok: false, configPath: '', error: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 export function checkArxProject(target?: string): CheckProjectResult {

@@ -76,7 +76,7 @@ export function buildArxProjectFiles(
   );
 
   const files: Record<string, string> = {
-    '.config': configContent,
+    '.config.std': configContent,
     '.env': envContent,
     'package.json': `${pkgJson}\n`,
     'AGENTS.md': agentsContent,

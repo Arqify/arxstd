@@ -8,7 +8,7 @@ export interface CopiedAssetStat {
   gzipBytes: number;
 }
 
-const FORBIDDEN_NAMES = new Set(['.env', '.env.local', '.config', '.git', 'node_modules']);
+const FORBIDDEN_NAMES = new Set(['.env', '.env.local', '.config', '.config.std', '.git', 'node_modules']);
 
 function copyDirRecursiveSafe(
   srcDir: string,

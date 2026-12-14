@@ -3,8 +3,20 @@ import http from 'node:http';
 import path from 'node:path';
 import { buildArxProduction } from './buildModule';
 import { escapeHtml } from './buildMinifier';
-import { resolveSafeWorkspaceRoot } from './projectSecurity';
+import { ARX_CONFIG_FILENAME, hasStdProjectConfig, resolveSafeWorkspaceRoot } from './projectSecurity';
 import { getInstalledCliVersion } from './updateCommand';
+
+function formatMissingConfigMessage(projectDir: string): string {
+  return [
+    `No ${ARX_CONFIG_FILENAME} found in: ${projectDir}`,
+    'Server not started. This folder is not configured as an ARX project.',
+    '',
+    'Configure this folder or start a new project:',
+    '  std init                        Create .config.std in this folder',
+    '  create-arx-app                  Start interactive project wizard',
+    '  std new my-app --web            Create a new ARX project',
+  ].join('\n');
+}
 
 function printDevBanner(): void {
   const ver = getInstalledCliVersion();
@@ -99,6 +111,9 @@ export interface RunningArxServer {
 
 export function startArxDevServer(options: ArxServerOptions = {}): Promise<RunningArxServer> {
   const projectDir = resolveSafeWorkspaceRoot(options.projectDir);
+  if (!hasStdProjectConfig(projectDir)) {
+    return Promise.reject(new Error(formatMissingConfigMessage(projectDir)));
+  }
   const host = options.host || '127.0.0.1';
   const startPort = options.port ?? 3000;
   const devOutRel = '.arx-dev';
@@ -220,6 +235,9 @@ export function startArxDevServer(options: ArxServerOptions = {}): Promise<Runni
 
 export function startArxProdServer(options: ArxServerOptions & { outDir?: string } = {}): Promise<RunningArxServer> {
   const projectDir = resolveSafeWorkspaceRoot(options.projectDir);
+  if (!hasStdProjectConfig(projectDir)) {
+    return Promise.reject(new Error(formatMissingConfigMessage(projectDir)));
+  }
   const distDir = path.resolve(projectDir, options.outDir?.trim() || 'dist');
   if (!fs.existsSync(path.join(distDir, 'index.html'))) {
     return Promise.reject(new Error(`No production build found at ${distDir}. Run 'std build' or 'arx build' first.`));

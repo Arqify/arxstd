@@ -212,3 +212,15 @@ test('ARX CLI update helper compares semver versions accurately', () => {
   assert.equal(compareSemver('2.0.0', '1.9.9'), 1);
   assert.match(getInstalledCliVersion(), /^\d+\.\d+\.\d+/);
 });
+
+test('ARX std dev refuses to start when .config.std is missing', async () => {
+  const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'arx-noconfig-'));
+  try {
+    await assert.rejects(
+      () => startArxDevServer({ projectDir: emptyDir, port: 4519 }),
+      /No \.config\.std found/i,
+    );
+  } finally {
+    fs.rmSync(emptyDir, { recursive: true, force: true });
+  }
+});

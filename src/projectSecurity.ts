@@ -65,11 +65,23 @@ export function resolveSafeFileInProject(projectDir: string, relativePath: strin
   return target;
 }
 
+export const ARX_CONFIG_FILENAME = '.config.std';
+
+export function hasStdProjectConfig(dir: string): boolean {
+  if (!fs.existsSync(dir)) return false;
+  const stat = fs.lstatSync(dir);
+  if (!stat.isDirectory() || stat.isSymbolicLink()) return false;
+  const cfgPath = path.join(dir, ARX_CONFIG_FILENAME);
+  return fs.existsSync(cfgPath) && fs.statSync(cfgPath).isFile();
+}
+
 export function isVerifiedArxProjectDir(dir: string): boolean {
   if (!fs.existsSync(dir)) return false;
   const stat = fs.lstatSync(dir);
   if (!stat.isDirectory() || stat.isSymbolicLink()) return false;
-  const configPath = path.join(dir, '.config');
+  const stdConfigPath = path.join(dir, ARX_CONFIG_FILENAME);
+  const legacyConfigPath = path.join(dir, '.config');
+  const configPath = fs.existsSync(stdConfigPath) ? stdConfigPath : legacyConfigPath;
   const appPath = path.join(dir, 'app.arx');
   if (!fs.existsSync(configPath) || !fs.existsSync(appPath)) return false;
   try {
