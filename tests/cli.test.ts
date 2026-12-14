@@ -120,7 +120,8 @@ test('ARX Production Build Module generates minified index.html, styles.min.css,
 
     assert.ok(html.includes('<!DOCTYPE html>') && html.includes('./app.min.js') && html.includes('./styles.min.css'));
     assert.ok(css.includes('--brand:#111111') && !css.includes('\n'));
-    assert.ok(js.includes('stepGame') && js.includes('setInterval') && !js.includes('\n'));
+    assert.ok(js.includes('stepGame') && js.includes('setInterval'));
+    assert.doesNotThrow(() => new Function(js));
 
     // Security: block path traversal in outDir
     const unsafe = buildArxProduction({ projectDir: created.projectDir, outDir: '../escape-dist' });

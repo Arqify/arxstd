@@ -94,14 +94,84 @@ export function minifyCss(css: string): string {
 }
 
 export function minifyJs(js: string): string {
-  return js
-    .replace(/^\s*\/\/.*$/gm, '')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/\n+/g, ' ')
-    .replace(/\s{2,}/g, ' ')
-    .replace(/\s*([{}();,:=+\-*/<>!&|?])\s*/g, '$1')
-    .replace(/\b(const|let|var|return|function|async|await|if|else|for|of|in|new|typeof)\b(?=[a-zA-Z0-9_$])/g, '$1 ')
-    .trim();
+  let out = '';
+  let i = 0;
+  let quote: string | null = null;
+  let inLineComment = false;
+  let inBlockComment = false;
+  let lastNonWs = '';
+
+  while (i < js.length) {
+    const ch = js[i];
+    const next = js[i + 1] ?? '';
+
+    if (inLineComment) {
+      if (ch === '\n') {
+        inLineComment = false;
+        if (lastNonWs && !/[{;,([]/.test(lastNonWs)) out += '\n';
+      }
+      i += 1;
+      continue;
+    }
+    if (inBlockComment) {
+      if (ch === '*' && next === '/') {
+        inBlockComment = false;
+        i += 2;
+      } else {
+        i += 1;
+      }
+      continue;
+    }
+    if (quote) {
+      out += ch;
+      if (ch === '\\' && i + 1 < js.length) {
+        out += js[i + 1];
+        i += 2;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      i += 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      quote = ch;
+      out += ch;
+      lastNonWs = ch;
+      i += 1;
+      continue;
+    }
+    if (ch === '/' && next === '/') {
+      inLineComment = true;
+      i += 2;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      inBlockComment = true;
+      i += 2;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      let j = i;
+      let sawNewline = false;
+      while (j < js.length && /\s/.test(js[j])) {
+        if (js[j] === '\n') sawNewline = true;
+        j += 1;
+      }
+      const after = js[j] ?? '';
+      if (/[a-zA-Z0-9_$]/.test(lastNonWs) && /[a-zA-Z0-9_$]/.test(after)) {
+        out += sawNewline ? '\n' : ' ';
+      } else if (sawNewline && lastNonWs && !/[{;,([+\-*/=<>!&|?:]/.test(lastNonWs) && after && !/[}\]),.;:]/.test(after)) {
+        out += ';';
+        lastNonWs = ';';
+      }
+      i = j;
+      continue;
+    }
+    out += ch;
+    lastNonWs = ch;
+    i += 1;
+  }
+  return out.trim();
 }
 
 export function minifyHtml(html: string): string {
