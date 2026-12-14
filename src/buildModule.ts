@@ -69,6 +69,24 @@ function extractTimers(source: string): Array<{ ms: number; body: string }> {
   return timers;
 }
 
+function extractKeyHandlers(source: string): Array<{ keys: string[]; body: string }> {
+  const handlers: Array<{ keys: string[]; body: string }> = [];
+  const re = /@onKey\(\s*([^)]+)\s*\)\s*\{([\s\S]*?)\}/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(source)) !== null) {
+    const keys: string[] = [];
+    const keyRe = /["']([^"']+)["']/g;
+    let km: RegExpExecArray | null;
+    while ((km = keyRe.exec(m[1])) !== null) {
+      keys.push(km[1]);
+    }
+    if (keys.length > 0) {
+      handlers.push({ keys, body: m[2].trim() });
+    }
+  }
+  return handlers;
+}
+
 function extractTopConstsAndLets(source: string): string[] {
   const ifaceIdx = source.search(/<interface\b/i);
   const header = ifaceIdx >= 0 ? source.slice(0, ifaceIdx) : source;
@@ -254,6 +272,7 @@ export function buildArxProduction(options: {
     const states = extractStates(source);
     const constLets = extractTopConstsAndLets(source);
     const timers = extractTimers(source);
+    const keyHandlers = extractKeyHandlers(source);
     const fns = extractFunctions(source);
     const { title, bodyHtml, clickHandlers } = compileMarkupToHtml(source);
 
@@ -279,6 +298,19 @@ export function buildArxProduction(options: {
     const timerCode = timers
       .map((t) => `setInterval(function(){\n${t.body}\n__render();\n},${t.ms});`)
       .join('\n');
+    const keyCode = keyHandlers.length > 0
+      ? `window.addEventListener("keydown",function(e){
+  var tag=e.target&&e.target.tagName?e.target.tagName.toUpperCase():"";
+  if(tag==="INPUT"||tag==="TEXTAREA"||tag==="SELECT")return;
+  var k=e.key;
+${keyHandlers
+  .map((h) => {
+    const cond = h.keys.map((key) => `k===${JSON.stringify(key)}`).join('||');
+    return `  if(${cond}){e.preventDefault();${h.body};__render();return;}`;
+  })
+  .join('\n')}
+});`
+      : '';
 
     const rawJs = `(function(){
 function std(){console.log.apply(console,arguments);}
@@ -330,6 +362,7 @@ ${clickCases}
 ${clickHandlers.map((_, i) => `window.__c${i}=__c${i};`).join('\n')}
 ${clickBind}
 __bindEvents(document);
+${keyCode}
 ${timerCode}
 __render();
 })();`;
