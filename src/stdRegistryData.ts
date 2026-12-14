@@ -128,7 +128,19 @@ const STD_FONT_RUNTIME = `const std_font=(function(){
     document.documentElement.style.setProperty(cssVar,"'"+family+"',system-ui,sans-serif");
     if(!role||role==="sans")document.body.style.fontFamily="'"+family+"',system-ui,sans-serif";
   }
-  return {load:load,apply:apply};
+  function loadLocal(family,url,weight){
+    if(!family||!url)return family;
+    var key="local:"+family+":"+(weight||"400");
+    if(loaded[key])return family;
+    loaded[key]=true;
+    var ext=String(url).split(".").pop().toLowerCase();
+    var fmt=ext==="woff2"?"woff2":ext==="woff"?"woff":ext==="otf"?"opentype":"truetype";
+    var style=document.createElement("style");
+    style.textContent="@font-face{font-family:'"+family+"';src:url('"+url+"') format('"+fmt+"');font-weight:"+(weight||"100 900")+";font-style:normal;font-display:swap;}";
+    document.head.appendChild(style);
+    return family;
+  }
+  return {load:load,apply:apply,loadLocal:loadLocal};
 })();`;
 
 const STD_ICON_RUNTIME = `const std_icon=(function(){
@@ -165,8 +177,18 @@ const STD_ICON_RUNTIME = `const std_icon=(function(){
       el.innerHTML=svg(n,s);
     });
   }
+  function register(name,pathData){
+    if(name&&pathData)PATHS[String(name)]=String(pathData);
+  }
+  function loadLocal(selector,url){
+    if(!url)return Promise.resolve();
+    return fetch(String(url)).then(function(r){return r.text();}).then(function(raw){
+      var safe=raw.replace(new RegExp("<script[\\\\s\\\\S]*?</script>","gi"),"").replace(new RegExp("<foreignObject[\\\\s\\\\S]*?</foreignObject>","gi"),"").replace(new RegExp("\\\\son[a-z]+\\\\s*=\\\\s*[\\\"'][^\\\"']*[\\\"']","gi"),"");
+      document.querySelectorAll(selector).forEach(function(el){el.innerHTML=safe;});
+    }).catch(function(){});
+  }
   function list(){return Object.keys(PATHS);}
-  return {svg:svg,hydrate:hydrate,list:list};
+  return {svg:svg,hydrate:hydrate,register:register,loadLocal:loadLocal,list:list};
 })();`;
 
 const STD_COMMERCE_RUNTIME = `const std_commerce=(function(){

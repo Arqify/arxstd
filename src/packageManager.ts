@@ -75,6 +75,16 @@ export function listOfficialArxPackages(): OfficialStdPackageDef[] {
   return Object.values(OFFICIAL_STD_PACKAGES);
 }
 
+export function listInstalledArxPackages(projectDirRaw?: string): ArxPackageLockEntry[] {
+  try {
+    const projectDir = resolveSafeWorkspaceRoot(projectDirRaw);
+    const lock = readLockFile(projectDir);
+    return Object.values(lock.packages);
+  } catch {
+    return [];
+  }
+}
+
 export function addArxPackages(
   rawNames: string[],
   projectDirRaw?: string,

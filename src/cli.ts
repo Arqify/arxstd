@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { buildArxProduction } from './buildModule';
 import { startArxDevServer, startArxProdServer } from './devServer';
 import { startLocalArxMcpStdio } from './localMcpServer';
-import { addArxPackages, listOfficialArxPackages, removeArxPackage } from './packageManager';
+import { addArxPackages, listInstalledArxPackages, removeArxPackage } from './packageManager';
 import {
   checkArxProject,
   createArxProject,
@@ -92,9 +92,9 @@ COMMANDS
   -e "<code>"                         Evaluate a one-line ARX expression/script
   new <name> [flags]                  Create a new local ARX project (alias: create)
   init [dir]                          Create .config.std in an existing folder
-  add <pkg...> [--dir <path>]         Install official ARX packages (std_motion, std_font, std_icon, std_commerce, std_video_fx, std_website)
+  add <pkg...> [--dir <path>]         Install ARX packages from registry (e.g. std add std_motion)
   remove <pkg> [--dir <path>]         Remove an installed ARX package
-  packages                            List all official ARX packages (alias: pkg)
+  packages [--dir <path>]             Show installed packages & browse registry URL (alias: pkg)
   dev [projectDir] [--port <n>]       Start localhost dev server with live auto-reload (requires .config.std)
   build [projectDir] [--out <dir>]    Build compressed SPA/SSG bundle + assets + .env guard
   start [projectDir] [--port <n>]     Serve compiled production dist/ locally
@@ -209,11 +209,17 @@ Desktop:  https://arqify.com/download`);
   }
 
   if (cmd === 'packages' || cmd === 'pkg') {
-    console.log('\nOfficial ARX Packages (install with: std add <name>):\n');
-    for (const p of listOfficialArxPackages()) {
-      console.log(`  ${p.id.padEnd(15)} v${p.version}  ${p.description}`);
+    const installed = listInstalledArxPackages(dirFlag);
+    if (installed.length === 0) {
+      console.log('No ARX packages installed in this project yet.');
+    } else {
+      console.log('Installed ARX packages:');
+      for (const p of installed) {
+        console.log(`  - ${p.id}@${p.version}`);
+      }
     }
-    console.log('');
+    console.log('\nBrowse all packages: https://arqify.com/packages');
+    console.log('Install a package:   std add <package-name>\n');
     return;
   }
 
