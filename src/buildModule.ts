@@ -158,14 +158,63 @@ function extractFunctions(source: string): string[] {
   return fns;
 }
 
+const UNITLESS_CSS_PROPS = new Set([
+  'opacity',
+  'z-index',
+  'font-weight',
+  'line-height',
+  'flex',
+  'flex-grow',
+  'flex-shrink',
+  'order',
+  'scale',
+  'zoom',
+  'aspect-ratio',
+  'grid-column',
+  'grid-row',
+  'columns',
+  'column-count',
+  'orphans',
+  'widows',
+  'fill-opacity',
+  'stroke-opacity',
+]);
+
 function parseStyleObject(rawObj: string): string {
   const decls: string[] = [];
-  const pairRe = /([a-zA-Z_][a-zA-Z0-9_]*)\s*:\s*["']([^"']*)["']/g;
+  const pairRe = /([a-zA-Z_][a-zA-Z0-9_]*)\s*:\s*(?:["']([^"']*)["']|(-?\d+(?:\.\d+)?))/g;
   let m: RegExpExecArray | null;
   while ((m = pairRe.exec(rawObj)) !== null) {
-    decls.push(`${camelToKebab(m[1])}:${m[2]}`);
+    const cssProp = camelToKebab(m[1]);
+    if (m[2] !== undefined) {
+      decls.push(`${cssProp}:${m[2]}`);
+    } else if (m[3] !== undefined) {
+      const numStr = m[3];
+      const val = numStr === '0' || UNITLESS_CSS_PROPS.has(cssProp) ? numStr : `${numStr}px`;
+      decls.push(`${cssProp}:${val}`);
+    }
   }
   return decls.join(';');
+}
+
+function mergeDuplicateStyleAttrs(html: string): string {
+  return html.replace(/<([a-zA-Z0-9-]+)\b([^>]*)>/g, (full, tag: string, rawAttrs: string) => {
+    const styleMatches = Array.from(rawAttrs.matchAll(/\bstyle="([^"]*)"/g));
+    if (styleMatches.length <= 1) return full;
+    const merged = styleMatches
+      .map((sm) => sm[1].trim().replace(/;+$/, ''))
+      .filter(Boolean)
+      .join(';');
+    let first = true;
+    const nextAttrs = rawAttrs.replace(/\bstyle="([^"]*)"/g, () => {
+      if (first) {
+        first = false;
+        return `style="${merged}"`;
+      }
+      return '';
+    });
+    return `<${tag}${nextAttrs}>`;
+  });
 }
 
 function replaceStyleAttrs(input: string): string {
@@ -219,7 +268,11 @@ function compileFragmentHtml(rawInner: string, clickHandlers: string[]): string 
     },
   );
   inner = inner.replace(/\bbind=\{([a-zA-Z_][a-zA-Z0-9_]*)\}/g, 'data-arx-bind="$1"');
-  inner = inner.replace(/<(\/?)box\b/gi, '<$1div');
+  inner = inner.replace(/<(\/?)(?:box|rect|frame|group|shape|polygon|star|line)\b/gi, '<$1div');
+  inner = inner.replace(/<(circle|ellipse)\b([^>]*?)(\/?)>/gi, (_m, _tag: string, attrs: string, selfClose: string) => {
+    return `<div style="border-radius:50%"${attrs}${selfClose}>`;
+  });
+  inner = inner.replace(/<\/(?:circle|ellipse)>/gi, '</div>');
   inner = inner.replace(/onClick=\{\(\)\s*=>\s*\{([\s\S]*?)\}\}/g, (_m, body: string) => {
     const idx = clickHandlers.length;
     clickHandlers.push(`${body.trim()};__render();`);
@@ -231,10 +284,15 @@ function compileFragmentHtml(rawInner: string, clickHandlers: string[]): string 
     return `data-arx-click="${idx}"`;
   });
   inner = replaceStyleAttrs(inner);
+  inner = inner.replace(/\bfill="([^"]*)"/g, (_m, color: string) => {
+    const trimmed = color.trim();
+    return trimmed ? `style="background-color:${escapeHtml(trimmed)}"` : '';
+  });
   inner = inner.replace(/\b(?:clx|className|class)="([^"]*)"/g, (_m, cls: string) => {
     const css = compileClxToCss(cls);
     return css ? `style="${escapeHtml(css)}"` : '';
   });
+  inner = mergeDuplicateStyleAttrs(inner);
   inner = inner.replace(/\bhref="([^"]*)"/g, (_m, url: string) => `href="${escapeHtml(sanitizeUrl(url))}"`);
   inner = inner.replace(/<(div|span|section|header|footer|p|h[1-6]|button)\b([^>]*)\/>/gi, '<$1$2></$1>');
   return inner.replace(/(>)([^<]*\{\{[^}]+\}\}[^<]*)(<)/g, (_m, gt: string, txt: string, lt: string) => {
@@ -259,7 +317,18 @@ function compileAllInterfaces(source: string): {
     const titleMatch = /title\s*=\s*["']([^"']+)["']/.exec(attrs);
     const route = routeMatch?.[1]?.trim() || '/';
     const title = titleMatch?.[1]?.trim() || 'ARX App';
-    routes.push({ route, title, bodyHtml: compileFragmentHtml(m[2], clickHandlers) });
+    const ifaceStyleParts: string[] = ['position:relative'];
+    const styleReplaced = replaceStyleAttrs(attrs);
+    const inlineStyleMatch = /\bstyle="([^"]*)"/.exec(styleReplaced);
+    if (inlineStyleMatch?.[1]) ifaceStyleParts.push(inlineStyleMatch[1]);
+    const clxMatch = /\b(?:clx|className|class)="([^"]*)"/.exec(attrs);
+    if (clxMatch?.[1]) {
+      const clxCss = compileClxToCss(clxMatch[1]);
+      if (clxCss) ifaceStyleParts.push(clxCss);
+    }
+    const innerHtml = compileFragmentHtml(m[2], clickHandlers);
+    const bodyHtml = `<div style="${escapeHtml(ifaceStyleParts.join(';'))}">${innerHtml}</div>`;
+    routes.push({ route, title, bodyHtml });
   }
   if (routes.length === 0) {
     routes.push({
