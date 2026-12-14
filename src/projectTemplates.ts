@@ -1,17 +1,29 @@
-export type ArxProjectTemplate = 'web' | 'game' | 'video';
+export type ArxProjectTemplate = 'web' | 'game' | 'video' | 'slide';
+export type ArxSyntaxStyle = 'tag' | 'declarative';
+export type ArxCssStyle = 'clx' | 'inline' | 'tokens';
+
+export interface ArxTemplateOptions {
+  syntax?: ArxSyntaxStyle;
+  styling?: ArxCssStyle;
+  includeMcp?: boolean;
+}
 
 export function buildArxProjectFiles(
   projectName: string,
   template: ArxProjectTemplate,
+  options: ArxTemplateOptions = {},
 ): Record<string, string> {
-  const mode = template === 'video' ? 'motion' : 'website';
+  const syntax: ArxSyntaxStyle = options.syntax ?? 'tag';
+  const styling: ArxCssStyle = options.styling ?? 'clx';
+  const mode = template === 'video' ? 'motion' : template === 'slide' ? 'slide' : 'website';
 
   const configContent = [
     `name = "${projectName}"`,
     `mode = "${mode}"`,
     `template = "${template}"`,
     'entry = "app.arx"',
-    'syntax = "tag"',
+    `syntax = "${syntax}"`,
+    `styling = "${styling}"`,
     'version = "1.3"',
     '',
   ].join('\n');
@@ -41,15 +53,51 @@ export function buildArxProjectFiles(
       ? buildVideoStarter(projectName)
       : template === 'game'
         ? buildGameStarter(projectName)
-        : buildWebStarter(projectName);
+        : template === 'slide'
+          ? buildSlideStarter(projectName)
+          : buildWebStarter(projectName, syntax, styling);
+
+  const pkgJson = JSON.stringify(
+    {
+      name: projectName.toLowerCase().replace(/[^a-z0-9-_]/g, '-'),
+      private: true,
+      scripts: {
+        dev: 'std dev',
+        build: 'std build',
+        start: 'std start',
+        check: 'std check',
+      },
+      devDependencies: {
+        '@arqify/arxstd': '^1.3.0',
+      },
+    },
+    null,
+    2,
+  );
 
   const files: Record<string, string> = {
     '.config': configContent,
     '.env': envContent,
+    'package.json': `${pkgJson}\n`,
     'AGENTS.md': agentsContent,
     'tokens.arx': tokensContent,
     'app.arx': appContent,
   };
+
+  if (options.includeMcp) {
+    files['.mcp.json'] = `${JSON.stringify(
+      {
+        mcpServers: {
+          'arx-local': {
+            command: 'arx',
+            args: ['mcp', '--dir', '.'],
+          },
+        },
+      },
+      null,
+      2,
+    )}\n`;
+  }
 
   if (template === 'web') {
     files['components/Header.arx'] = `component Header(title = "${projectName}") {
@@ -67,7 +115,52 @@ export function buildArxProjectFiles(
   return files;
 }
 
-function buildWebStarter(projectName: string): string {
+function buildWebStarter(
+  projectName: string,
+  syntax: ArxSyntaxStyle,
+  styling: ArxCssStyle,
+): string {
+  if (syntax === 'declarative') {
+    return `import "./tokens.arx"
+
+@state count = 0
+
+interface "/" "${projectName}" (style={ minHeight: "100vh", backgroundColor: "#ffffff", color: "#111111", padding: "64px 32px" }) {
+  box(style={ maxWidth: "720px", display: "flex", flexDirection: "column", gap: "20px" }) {
+    h1("${projectName}", style={ fontSize: "48px", fontWeight: "600", letterSpacing: "-0.03em", margin: "0px" })
+    p("Built with ARX declarative syntax (${styling} styling).", style={ fontSize: "16px", color: "#707070", margin: "0px" })
+    button(
+      "Clicked {{count}} times",
+      style={ width: "fit-content", padding: "12px 24px", borderRadius: "999px", backgroundColor: "#111111", color: "#ffffff", cursor: "pointer" },
+      onClick => count += 1
+    )
+  }
+}
+`;
+  }
+
+  if (styling === 'inline' || styling === 'tokens') {
+    const bg = styling === 'tokens' ? 'var(--brand)' : '#111111';
+    const muted = styling === 'tokens' ? 'var(--muted)' : '#707070';
+    return `import "./tokens.arx"
+
+@state count = 0
+
+<interface route="/" title="${projectName}">
+  <section style={ minHeight: "100vh", padding: "64px 32px", backgroundColor: "#ffffff", color: "#111111", display: "flex", flexDirection: "column", gap: "20px" }>
+    <h1 style={ margin: "0px", fontSize: "48px", fontWeight: "600", letterSpacing: "-0.03em" }>${projectName}</h1>
+    <p style={ margin: "0px", fontSize: "16px", color: "${muted}", maxWidth: "560px" }>Built code-first with ARX (${styling} styling). Run std dev for live reload.</p>
+    <button
+      style={ width: "fit-content", padding: "12px 24px", borderRadius: "999px", backgroundColor: "${bg}", color: "#ffffff", fontSize: "14px", fontWeight: "500", cursor: "pointer" }
+      onClick={() => { count += 1; std("Clicks:", count) }}
+    >
+      Clicked {{count}} times
+    </button>
+  </section>
+</interface>
+`;
+  }
+
   return `import "./tokens.arx"
 import Header from "./components/Header.arx"
 
@@ -87,6 +180,57 @@ import Header from "./components/Header.arx"
       </button>
     </div>
   </section>
+</interface>
+`;
+}
+
+function buildSlideStarter(projectName: string): string {
+  return `import "./tokens.arx"
+
+@state slide = 1
+@state totalSlides = 3
+
+fn nextSlide() {
+  if (slide < totalSlides) slide += 1
+}
+
+fn prevSlide() {
+  if (slide > 1) slide -= 1
+}
+
+@onKey("ArrowRight", " ") {
+  nextSlide()
+}
+
+@onKey("ArrowLeft") {
+  prevSlide()
+}
+
+<interface route="/" title="${projectName} - Slide Deck">
+  <box style={ minHeight: "100vh", backgroundColor: "#0a0a0a", color: "#ffffff", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "48px 56px" }>
+    <box style={ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "13px", color: "#a3a3a3" }>
+      <span>${projectName}</span>
+      <span>Slide {{slide}} / {{totalSlides}}</span>
+    </box>
+    <box style={ maxWidth: "780px", display: "flex", flexDirection: "column", gap: "20px" }>
+      <when condition={slide == 1}>
+        <h1 style={ margin: "0px", fontSize: "64px", fontWeight: "500", letterSpacing: "-0.04em" }>${projectName}</h1>
+        <p style={ margin: "0px", fontSize: "20px", color: "#a3a3a3" }>Interactive ARX presentation deck. Press Arrow Right or Space to advance.</p>
+      </when>
+      <when condition={slide == 2}>
+        <h1 style={ margin: "0px", fontSize: "56px", fontWeight: "500", letterSpacing: "-0.04em" }>One Language. Every Medium.</h1>
+        <p style={ margin: "0px", fontSize: "20px", color: "#a3a3a3" }>Build websites, 2D games, motion videos, and slide decks from a single local .arx file.</p>
+      </when>
+      <when condition={slide == 3}>
+        <h1 style={ margin: "0px", fontSize: "56px", fontWeight: "500", letterSpacing: "-0.04em" }>Ship Anywhere.</h1>
+        <p style={ margin: "0px", fontSize: "20px", color: "#a3a3a3" }>Run std build to compile a compressed dist/ folder ready for any browser.</p>
+      </when>
+    </box>
+    <box style={ display: "flex", gap: "12px" }>
+      <button style={ padding: "10px 20px", borderRadius: "999px", backgroundColor: "#1f1f1f", color: "#ffffff", cursor: "pointer" } onClick={() => prevSlide()}>Previous</button>
+      <button style={ padding: "10px 20px", borderRadius: "999px", backgroundColor: "#ffffff", color: "#0a0a0a", fontWeight: "600", cursor: "pointer" } onClick={() => nextSlide()}>Next Slide</button>
+    </box>
+  </box>
 </interface>
 `;
 }

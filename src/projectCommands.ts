@@ -8,7 +8,12 @@ import {
   resolveSafeProjectDir,
   resolveSafeWorkspaceRoot,
 } from './projectSecurity';
-import { buildArxProjectFiles, type ArxProjectTemplate } from './projectTemplates';
+import {
+  buildArxProjectFiles,
+  type ArxCssStyle,
+  type ArxProjectTemplate,
+  type ArxSyntaxStyle,
+} from './projectTemplates';
 
 export interface CreateProjectResult {
   ok: boolean;
@@ -40,6 +45,9 @@ export interface CheckProjectResult {
 export function createArxProject(options: {
   name: string;
   template?: ArxProjectTemplate;
+  syntax?: ArxSyntaxStyle;
+  styling?: ArxCssStyle;
+  includeMcp?: boolean;
   workspaceDir?: string;
 }): CreateProjectResult {
   try {
@@ -50,7 +58,11 @@ export function createArxProject(options: {
       return { ok: false, projectDir, files: [], error: `Directory already exists: ${projectDir}` };
     }
     const template = options.template ?? 'web';
-    const filesMap = buildArxProjectFiles(options.name.trim(), template);
+    const filesMap = buildArxProjectFiles(options.name.trim(), template, {
+      syntax: options.syntax,
+      styling: options.styling,
+      includeMcp: options.includeMcp,
+    });
     fs.mkdirSync(projectDir, { recursive: true });
     fs.mkdirSync(path.join(projectDir, 'assets'), { recursive: true });
     fs.mkdirSync(path.join(projectDir, 'components'), { recursive: true });
