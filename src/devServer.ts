@@ -4,6 +4,24 @@ import path from 'node:path';
 import { buildArxProduction } from './buildModule';
 import { escapeHtml } from './buildMinifier';
 import { resolveSafeWorkspaceRoot } from './projectSecurity';
+import { getInstalledCliVersion } from './updateCommand';
+
+function printDevBanner(): void {
+  const ver = getInstalledCliVersion();
+  const art = `
+   █████╗ ██████╗ ██╗  ██╗
+  ██╔══██╗██╔══██╗╚██╗██╔╝
+  ███████║██████╔╝ ╚███╔╝
+  ██╔══██║██╔══██╗ ██╔██╗
+  ██║  ██║██║  ██║██╔╝ ██╗
+  ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝  v${ver} (@arqify/arxstd)
+`;
+  if (process.stdout.isTTY) {
+    console.log(`\x1b[1m\x1b[37m${art}\x1b[0m`);
+  } else {
+    console.log(art);
+  }
+}
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -87,18 +105,24 @@ export function startArxDevServer(options: ArxServerOptions = {}): Promise<Runni
   const devOutDir = path.join(projectDir, devOutRel);
 
   let lastError: string | null = null;
+  let lastRoutes: string[] = [];
+  let initialMs = 0;
   const clients = new Set<http.ServerResponse>();
 
   const rebuild = (reason: string): void => {
     const t0 = Date.now();
     const res = buildArxProduction({ projectDir, outDir: devOutRel, devMode: true });
     const ms = Date.now() - t0;
+    if (reason === 'initial') initialMs = ms;
     if (!res.ok) {
       lastError = res.error ?? 'Unknown build error';
       console.error(`[arx dev] Build error (${reason}): ${lastError}`);
     } else {
       lastError = null;
-      console.log(`[arx dev] Ready in ${ms}ms (${res.routes.length} route${res.routes.length === 1 ? '' : 's'}) [${reason}]`);
+      lastRoutes = res.routes;
+      if (reason !== 'initial') {
+        console.log(`[arx dev] Rebuilt in ${ms}ms (${res.routes.length} route${res.routes.length === 1 ? '' : 's'}) [${reason}]`);
+      }
     }
     for (const client of clients) {
       client.write('data: reload\n\n');
@@ -171,7 +195,10 @@ export function startArxDevServer(options: ArxServerOptions = {}): Promise<Runni
       });
       server.listen(port, host, () => {
         const url = `http://localhost:${port}`;
-        console.log(`\n  ARX Dev Server running at: ${url}`);
+        printDevBanner();
+        console.log(`  Local:    ${url}`);
+        console.log(`  Routes:   ${lastRoutes.length > 0 ? lastRoutes.join(', ') : '/'}`);
+        console.log(`  Ready:    in ${initialMs}ms (live reload enabled)`);
         console.log(`  Watching: ${projectDir}`);
         console.log('  Press Ctrl+C to stop.\n');
         resolvePromise({
@@ -223,8 +250,10 @@ export function startArxProdServer(options: ArxServerOptions & { outDir?: string
       });
       server.listen(port, host, () => {
         const url = `http://localhost:${port}`;
-        console.log(`\n  ARX Production Server running at: ${url}`);
-        console.log(`  Serving: ${distDir}\n`);
+        printDevBanner();
+        console.log(`  Mode:     Production`);
+        console.log(`  Local:    ${url}`);
+        console.log(`  Serving:  ${distDir}\n`);
         resolvePromise({
           server,
           url,
