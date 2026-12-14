@@ -17,6 +17,23 @@ function readFlagValue(args: string[], flag: string): string | undefined {
   return undefined;
 }
 
+const ARX_BANNER = `
+   █████╗ ██████╗ ██╗  ██╗
+  ██╔══██╗██╔══██╗╚██╗██╔╝
+  ███████║██████╔╝ ╚███╔╝
+  ██╔══██║██╔══██╗ ██╔██╗
+  ██║  ██║██║  ██║██╔╝ ██╗
+  ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝  v1.3.0
+`;
+
+function printBanner(): void {
+  if (process.stdout.isTTY) {
+    console.log(`\x1b[1m\x1b[37m${ARX_BANNER}\x1b[0m`);
+  } else {
+    console.log(ARX_BANNER);
+  }
+}
+
 function printCommandHelp(topic?: string): void {
   if (topic === 'new' || topic === 'create') {
     console.log(`arx new - Create a new native local ARX project
@@ -55,9 +72,8 @@ MCP Client Config (Claude Desktop / Cursor / Antigravity):
 `);
     return;
   }
-  console.log(`
-  ARX CLI v1.3.0 (@arqify/arxstd)
-  Unified ARX Language Runtime, Project Manager & Zero-Trust Local MCP
+  printBanner();
+  console.log(`  Unified ARX Language Runtime, Project Manager & Zero-Trust Local MCP (@arqify/arxstd)
 
 USAGE
   arx <command> [options]
@@ -109,6 +125,7 @@ function main(): void {
   }
 
   if (cmd === 'info') {
+    printBanner();
     console.log(`Package:  @arqify/arxstd v1.3.0
 Commands: arx, std, create-arx
 Runtime:  Node ${process.version} (${process.platform}/${process.arch})
