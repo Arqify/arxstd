@@ -95,14 +95,24 @@ function extractKeyHandlers(source: string): Array<{ keys: string[]; body: strin
 function extractTopConstsAndLets(source: string): string[] {
   const ifaceIdx = source.search(/<interface\b/i);
   const header = ifaceIdx >= 0 ? source.slice(0, ifaceIdx) : source;
-  const lines: string[] = [];
+  const out: string[] = [];
+  const rawLines = header.split(/\r?\n/);
   let braceDepth = 0;
-  for (const rawLine of header.split(/\r?\n/)) {
+  let capturing: string[] | null = null;
+  let capDepth = 0;
+
+  for (const rawLine of rawLines) {
     const trimmed = rawLine.trim();
-    if (braceDepth === 0) {
+    if (!capturing && braceDepth === 0) {
       const m = /^(const|let)\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(.+)$/.exec(trimmed);
-      if (m) lines.push(`${m[1]} ${m[2]} = ${m[3].trim()};`);
+      if (m) {
+        capturing = [trimmed];
+        capDepth = 0;
+      }
+    } else if (capturing) {
+      capturing.push(trimmed);
     }
+
     let inStr: string | null = null;
     for (let i = 0; i < rawLine.length; i += 1) {
       const ch = rawLine[i];
@@ -113,11 +123,27 @@ function extractTopConstsAndLets(source: string): string[] {
       }
       if (ch === '/' && rawLine[i + 1] === '/') break;
       if (ch === '"' || ch === "'" || ch === '`') inStr = ch;
-      else if (ch === '{') braceDepth += 1;
-      else if (ch === '}') braceDepth = Math.max(0, braceDepth - 1);
+      else if (ch === '{') {
+        braceDepth += 1;
+        if (capturing) capDepth += 1;
+      } else if (ch === '}') {
+        braceDepth = Math.max(0, braceDepth - 1);
+        if (capturing) capDepth -= 1;
+      } else if (capturing && (ch === '[' || ch === '(')) {
+        capDepth += 1;
+      } else if (capturing && (ch === ']' || ch === ')')) {
+        capDepth -= 1;
+      }
+    }
+
+    if (capturing && capDepth <= 0) {
+      const joined = capturing.join(' ').replace(/;+\s*$/, '');
+      out.push(`${joined};`);
+      capturing = null;
+      capDepth = 0;
     }
   }
-  return lines;
+  return out;
 }
 
 function extractFunctions(source: string): string[] {
