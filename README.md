@@ -1,4 +1,4 @@
-# ARX Standard (`@arqify/arxstd` v1.3)
+# arxstd (`@arqify/arxstd` v1.3)
 
 [![CI](https://github.com/Arqify/arxstd/actions/workflows/ci.yml/badge.svg)](https://github.com/Arqify/arxstd/actions/workflows/ci.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25095206.svg)](https://doi.org/10.5281/zenodo.25095206)

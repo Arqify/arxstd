@@ -79,5 +79,5 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "${{ steps.meta.outputs.tag }}" \
-            --title "ARX Standard ${{ steps.meta.outputs.tag }}" \
+            --title "arxstd ${{ steps.meta.outputs.tag }}" \
             --generate-notes
