@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { bundleProjectAssets, readProjectInterfaceSources } from './buildAssets';
 import {
   compileClxToCss,
   escapeHtml,
@@ -9,6 +10,7 @@ import {
   minifyJs,
   sanitizeUrl,
 } from './buildMinifier';
+import { detectClientSecretLeaks, loadArxProjectEnv } from './envLoader';
 import { resolveSafeFileInProject, resolveSafeWorkspaceRoot } from './projectSecurity';
 
 export interface BuildArtifactStat {
@@ -21,10 +23,17 @@ export interface BuildProjectResult {
   ok: boolean;
   projectDir: string;
   outDir: string;
+  routes: string[];
   files: BuildArtifactStat[];
   totalBytes: number;
   totalGzipBytes: number;
   error?: string;
+}
+
+interface ParsedInterfaceRoute {
+  route: string;
+  title: string;
+  bodyHtml: string;
 }
 
 function camelToKebab(k: string): string {
@@ -77,12 +86,8 @@ function extractKeyHandlers(source: string): Array<{ keys: string[]; body: strin
     const keys: string[] = [];
     const keyRe = /["']([^"']+)["']/g;
     let km: RegExpExecArray | null;
-    while ((km = keyRe.exec(m[1])) !== null) {
-      keys.push(km[1]);
-    }
-    if (keys.length > 0) {
-      handlers.push({ keys, body: m[2].trim() });
-    }
+    while ((km = keyRe.exec(m[1])) !== null) keys.push(km[1]);
+    if (keys.length > 0) handlers.push({ keys, body: m[2].trim() });
   }
   return handlers;
 }
@@ -96,29 +101,20 @@ function extractTopConstsAndLets(source: string): string[] {
     const trimmed = rawLine.trim();
     if (braceDepth === 0) {
       const m = /^(const|let)\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(.+)$/.exec(trimmed);
-      if (m) {
-        lines.push(`${m[1]} ${m[2]} = ${m[3].trim()};`);
-      }
+      if (m) lines.push(`${m[1]} ${m[2]} = ${m[3].trim()};`);
     }
     let inStr: string | null = null;
     for (let i = 0; i < rawLine.length; i += 1) {
       const ch = rawLine[i];
       if (inStr) {
-        if (ch === '\\') {
-          i += 1;
-        } else if (ch === inStr) {
-          inStr = null;
-        }
+        if (ch === '\\') i += 1;
+        else if (ch === inStr) inStr = null;
         continue;
       }
       if (ch === '/' && rawLine[i + 1] === '/') break;
-      if (ch === '"' || ch === "'" || ch === '`') {
-        inStr = ch;
-      } else if (ch === '{') {
-        braceDepth += 1;
-      } else if (ch === '}') {
-        braceDepth = Math.max(0, braceDepth - 1);
-      }
+      if (ch === '"' || ch === "'" || ch === '`') inStr = ch;
+      else if (ch === '{') braceDepth += 1;
+      else if (ch === '}') braceDepth = Math.max(0, braceDepth - 1);
     }
   }
   return lines;
@@ -182,33 +178,21 @@ function replaceStyleAttrs(input: string): string {
   return out;
 }
 
-function compileMarkupToHtml(source: string): { title: string; bodyHtml: string; clickHandlers: string[] } {
-  const ifaceMatch = /<interface\b([^>]*)>([\s\S]*?)<\/interface>/i.exec(source);
-  const titleMatch = ifaceMatch ? /title\s*=\s*["']([^"']+)["']/.exec(ifaceMatch[1]) : null;
-  const title = titleMatch?.[1] ?? 'ARX App';
-  let inner = ifaceMatch ? ifaceMatch[2] : '<div class="p-6"><h1>ARX Production Build</h1></div>';
-  const clickHandlers: string[] = [];
-
-  // Remove line comments inside markup
+function compileFragmentHtml(rawInner: string, clickHandlers: string[]): string {
+  let inner = rawInner;
   inner = inner.replace(/^\s*\/\/.*$/gm, '');
-  // Strip <Header ... /> self-closing custom tags into clean fallback header
   inner = inner.replace(/<([A-Z][a-zA-Z0-9]*)\b[^>]*\/>/g, '');
-  // Convert <when condition={expr}>...</when> into reactive conditional wrapper
   inner = inner.replace(/<when\s+condition=\{([^}]+)\}>([\s\S]*?)<\/when>/gi, (_m, cond: string, body: string) => {
     return `<div data-arx-when="${escapeHtml(cond.trim())}" style="display:contents">${body}</div>`;
   });
-  // Convert <each items={arr} as="item">...</each> into reactive template container
   inner = inner.replace(
     /<each\s+items=\{([^}]+)\}\s+as=["']([^"']+)["']\s*>([\s\S]*?)<\/each>/gi,
     (_m, itemsExpr: string, alias: string, body: string) => {
       return `<div data-arx-each="${escapeHtml(itemsExpr.trim())}" data-arx-as="${escapeHtml(alias)}" style="display:contents"><template>${body}</template></div>`;
     },
   );
-  // Convert bind={varName} on inputs into data-arx-bind="varName"
   inner = inner.replace(/\bbind=\{([a-zA-Z_][a-zA-Z0-9_]*)\}/g, 'data-arx-bind="$1"');
-  // Convert <box> -> <div>
   inner = inner.replace(/<(\/?)box\b/gi, '<$1div');
-  // Convert onClick={() => { ... }} into data-arx-click="idx"
   inner = inner.replace(/onClick=\{\(\)\s*=>\s*\{([\s\S]*?)\}\}/g, (_m, body: string) => {
     const idx = clickHandlers.length;
     clickHandlers.push(`${body.trim()};__render();`);
@@ -219,31 +203,82 @@ function compileMarkupToHtml(source: string): { title: string; bodyHtml: string;
     clickHandlers.push(`${expr.trim()};__render();`);
     return `data-arx-click="${idx}"`;
   });
-  // Convert style={ ... } to style="..." (preserving {{expr}} in data-arx-style if dynamic)
   inner = replaceStyleAttrs(inner);
-  // Convert clx/class/className="..." into inline style or merged class
   inner = inner.replace(/\b(?:clx|className|class)="([^"]*)"/g, (_m, cls: string) => {
     const css = compileClxToCss(cls);
     return css ? `style="${escapeHtml(css)}"` : '';
   });
-  // Sanitize href attributes
   inner = inner.replace(/\bhref="([^"]*)"/g, (_m, url: string) => `href="${escapeHtml(sanitizeUrl(url))}"`);
-  // Convert self-closing <div ... /> -> <div ...></div>
   inner = inner.replace(/<(div|span|section|header|footer|p|h[1-6]|button)\b([^>]*)\/>/gi, '<$1$2></$1>');
-  // Wrap text interpolations {{expr}} into reactive spans (outside tag attributes)
-  const bodyHtml = inner.replace(/(>)([^<]*\{\{[^}]+\}\}[^<]*)(<)/g, (_m, gt: string, txt: string, lt: string) => {
+  return inner.replace(/(>)([^<]*\{\{[^}]+\}\}[^<]*)(<)/g, (_m, gt: string, txt: string, lt: string) => {
     const encoded = txt.replace(/\{\{([^}]+)\}\}/g, (_im, expr: string) => {
       return `<span data-arx-expr="${escapeHtml(expr.trim())}"></span>`;
     });
     return `${gt}${encoded}${lt}`;
   });
+}
 
-  return { title, bodyHtml, clickHandlers };
+function compileAllInterfaces(source: string): {
+  routes: ParsedInterfaceRoute[];
+  clickHandlers: string[];
+} {
+  const clickHandlers: string[] = [];
+  const routes: ParsedInterfaceRoute[] = [];
+  const ifaceRe = /<interface\b([^>]*)>([\s\S]*?)<\/interface>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = ifaceRe.exec(source)) !== null) {
+    const attrs = m[1];
+    const routeMatch = /route\s*=\s*["']([^"']+)["']/.exec(attrs);
+    const titleMatch = /title\s*=\s*["']([^"']+)["']/.exec(attrs);
+    const route = routeMatch?.[1]?.trim() || '/';
+    const title = titleMatch?.[1]?.trim() || 'ARX App';
+    routes.push({ route, title, bodyHtml: compileFragmentHtml(m[2], clickHandlers) });
+  }
+  if (routes.length === 0) {
+    routes.push({
+      route: '/',
+      title: 'ARX App',
+      bodyHtml: '<div style="padding:24px"><h1>ARX Production Build</h1></div>',
+    });
+  }
+  return { routes, clickHandlers };
+}
+
+function renderHtmlDocument(options: {
+  title: string;
+  routes: ParsedInterfaceRoute[];
+  activeRoute: string;
+  assetPrefix: string;
+  devMode: boolean;
+}): string {
+  const sections = options.routes
+    .map((r) => {
+      const visible = r.route === options.activeRoute ? 'block' : 'none';
+      return `<section data-arx-route="${escapeHtml(r.route)}" data-arx-title="${escapeHtml(r.title)}" style="display:${visible}">${r.bodyHtml}</section>`;
+    })
+    .join('');
+  const hmrScript = options.devMode
+    ? `<script>(function(){var es=new EventSource("/__arx_hmr");es.onmessage=function(e){if(e.data==="reload")location.reload();};})();</script>`
+    : '';
+  return minifyHtml(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(options.title)}</title>
+  <link rel="stylesheet" href="${options.assetPrefix}styles.min.css" />
+</head>
+<body>
+  <div id="arx-root">${sections}</div>
+  <script defer src="${options.assetPrefix}app.min.js"></script>${hmrScript}
+</body>
+</html>`);
 }
 
 export function buildArxProduction(options: {
   projectDir?: string;
   outDir?: string;
+  devMode?: boolean;
 }): BuildProjectResult {
   try {
     const projectDir = resolveSafeWorkspaceRoot(options.projectDir);
@@ -253,6 +288,7 @@ export function buildArxProduction(options: {
         ok: false,
         projectDir,
         outDir: '',
+        routes: [],
         files: [],
         totalBytes: 0,
         totalGzipBytes: 0,
@@ -264,7 +300,23 @@ export function buildArxProduction(options: {
     const outDir = resolveSafeFileInProject(projectDir, outRel);
     fs.mkdirSync(outDir, { recursive: true });
 
-    const source = fs.readFileSync(appPath, 'utf8');
+    const mainSource = fs.readFileSync(appPath, 'utf8');
+    const source = readProjectInterfaceSources(projectDir, mainSource);
+    const loadedEnv = loadArxProjectEnv(projectDir);
+    const secretLeaks = detectClientSecretLeaks(source, loadedEnv.privateEnv);
+    if (secretLeaks.length > 0) {
+      return {
+        ok: false,
+        projectDir,
+        outDir,
+        routes: [],
+        files: [],
+        totalBytes: 0,
+        totalGzipBytes: 0,
+        error: `Security Guard: Private env variable(s) [${secretLeaks.join(', ')}] cannot be used in client UI. Prefix public variables with ARX_PUBLIC_.`,
+      };
+    }
+
     const tokensCss = extractTokensCss(projectDir, source);
     const baseCss = `${tokensCss}*,*::before,*::after{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}button{border:none;font:inherit}a{text-decoration:none;color:inherit}`;
     const minCss = minifyCss(baseCss);
@@ -274,11 +326,9 @@ export function buildArxProduction(options: {
     const timers = extractTimers(source);
     const keyHandlers = extractKeyHandlers(source);
     const fns = extractFunctions(source);
-    const { title, bodyHtml, clickHandlers } = compileMarkupToHtml(source);
+    const { routes, clickHandlers } = compileAllInterfaces(source);
 
-    const stateDecls = Object.entries(states)
-      .map(([k, v]) => `let ${k} = ${v};`)
-      .join('\n');
+    const stateDecls = Object.entries(states).map(([k, v]) => `let ${k} = ${v};`).join('\n');
     const clickCases = clickHandlers.map((h, i) => `function __c${i}(){\n${h}\n}`).join('\n');
     const clickBind = `function __bindEvents(root){
   root.querySelectorAll("[data-arx-click]").forEach(function(el){
@@ -294,10 +344,59 @@ export function buildArxProduction(options: {
     el.value=String(__evalExpr(key)||"");
     el.addEventListener("input",function(e){try{eval(key+"="+JSON.stringify(e.target.value));}catch(_e){}__render();});
   });
+  root.querySelectorAll("a[href]").forEach(function(el){
+    if(el.__arxLinkBound)return;
+    var href=el.getAttribute("href")||"";
+    if(href.indexOf("/")===0&&href.indexOf("//")!==0){
+      el.__arxLinkBound=true;
+      el.addEventListener("click",function(e){e.preventDefault();navigate(href);});
+    }
+  });
 }`;
-    const timerCode = timers
-      .map((t) => `setInterval(function(){\n${t.body}\n__render();\n},${t.ms});`)
-      .join('\n');
+    const routerCode = `var currentRoute=window.location.pathname||"/";
+var routeParams={};
+function __matchRoute(pattern,actual){
+  var pSeg=pattern.replace(/^\\/|\\/$/g,"").split("/").filter(Boolean);
+  var aSeg=actual.replace(/^\\/|\\/$/g,"").split("/").filter(Boolean);
+  if(pSeg.length!==aSeg.length)return null;
+  var params={};
+  for(var i=0;i<pSeg.length;i++){
+    if(pSeg[i].indexOf(":")==0)params[pSeg[i].slice(1)]=decodeURIComponent(aSeg[i]);
+    else if(pSeg[i]!==aSeg[i])return null;
+  }
+  return params;
+}
+function __syncRoute(){
+  var pathNow=(window.location.protocol==="file:")?(window.location.hash.replace(/^#/,"")||"/"):(window.location.pathname||"/");
+  currentRoute=pathNow;
+  var sections=document.querySelectorAll("[data-arx-route]");
+  var matched=null;
+  routeParams={};
+  sections.forEach(function(sec){
+    var pat=sec.getAttribute("data-arx-route")||"/";
+    var m=__matchRoute(pat,pathNow);
+    if(m&&!matched){matched=sec;routeParams=m;}
+  });
+  if(!matched&&sections.length>0)matched=sections[0];
+  sections.forEach(function(sec){
+    var show=sec===matched;
+    sec.style.display=show?"block":"none";
+    if(show){
+      var t=sec.getAttribute("data-arx-title");
+      if(t)document.title=t;
+    }
+  });
+}
+function navigate(to){
+  var target=String(to||"/");
+  if(window.location.protocol==="file:"){window.location.hash="#"+target;} else if(window.history&&window.history.pushState){window.history.pushState({},"",target);}
+  __syncRoute();
+  __render();
+}
+window.addEventListener("popstate",function(){__syncRoute();__render();});
+window.addEventListener("hashchange",function(){__syncRoute();__render();});`;
+
+    const timerCode = timers.map((t) => `setInterval(function(){\n${t.body}\n__render();\n},${t.ms});`).join('\n');
     const keyCode = keyHandlers.length > 0
       ? `window.addEventListener("keydown",function(e){
   var tag=e.target&&e.target.tagName?e.target.tagName.toUpperCase():"";
@@ -313,9 +412,12 @@ ${keyHandlers
       : '';
 
     const rawJs = `(function(){
+const __ENV=${JSON.stringify(loadedEnv.publicEnv)};
+function env(k){return Object.prototype.hasOwnProperty.call(__ENV,k)?__ENV[k]:"";}
 function std(){console.log.apply(console,arguments);}
 ${stateDecls}
 ${constLets.join('\n')}
+${routerCode}
 function __evalExpr(expr){try{return eval(expr);}catch(e){return "";}}
 function __render(){
   document.querySelectorAll("[data-arx-when]").forEach(function(el){
@@ -364,48 +466,74 @@ ${clickBind}
 __bindEvents(document);
 ${keyCode}
 ${timerCode}
+__syncRoute();
 __render();
 })();`;
     const minJs = minifyJs(rawJs);
 
-    const rawHtml = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${escapeHtml(title)}</title>
-  <link rel="stylesheet" href="./styles.min.css" />
-</head>
-<body>
-  <div id="arx-root">${bodyHtml}</div>
-  <script defer src="./app.min.js"></script>
-</body>
-</html>`;
-    const minHtml = minifyHtml(rawHtml);
+    const homeRoute = routes[0];
+    const rootHtml = renderHtmlDocument({
+      title: homeRoute.title,
+      routes,
+      activeRoute: homeRoute.route,
+      assetPrefix: './',
+      devMode: Boolean(options.devMode),
+    });
 
     const outputs: Array<[string, string]> = [
-      ['index.html', minHtml],
+      ['index.html', rootHtml],
       ['styles.min.css', minCss],
       ['app.min.js', minJs],
     ];
-    const files: BuildArtifactStat[] = [];
-    let totalBytes = 0;
-    let totalGzipBytes = 0;
 
-    for (const [name, content] of outputs) {
-      fs.writeFileSync(path.join(outDir, name), content, 'utf8');
-      const m = measureBytes(content);
-      files.push({ name, bytes: m.bytes, gzipBytes: m.gzipBytes });
-      totalBytes += m.bytes;
-      totalGzipBytes += m.gzipBytes;
+    if (routes.length > 1) {
+      outputs.push(['_redirects', '/* /index.html 200\n']);
+      for (const r of routes) {
+        if (r.route === '/' || r.route.includes(':')) continue;
+        const cleanSeg = r.route.replace(/^\/+|\/+$/g, '');
+        if (!cleanSeg || cleanSeg.includes('..')) continue;
+        const depth = cleanSeg.split('/').length;
+        const prefix = '../'.repeat(depth);
+        const pageHtml = renderHtmlDocument({
+          title: r.title,
+          routes,
+          activeRoute: r.route,
+          assetPrefix: prefix,
+          devMode: Boolean(options.devMode),
+        });
+        outputs.push([`${cleanSeg}/index.html`, pageHtml]);
+      }
     }
 
-    return { ok: true, projectDir, outDir, files, totalBytes, totalGzipBytes };
+    const files: BuildArtifactStat[] = [];
+    for (const [name, content] of outputs) {
+      const fullOut = path.join(outDir, name);
+      fs.mkdirSync(path.dirname(fullOut), { recursive: true });
+      fs.writeFileSync(fullOut, content, 'utf8');
+      const { bytes, gzipBytes } = measureBytes(content);
+      files.push({ name, bytes, gzipBytes });
+    }
+
+    const copiedAssets = bundleProjectAssets(projectDir, outDir);
+    files.push(...copiedAssets);
+
+    const totalBytes = files.reduce((a, f) => a + f.bytes, 0);
+    const totalGzipBytes = files.reduce((a, f) => a + f.gzipBytes, 0);
+    return {
+      ok: true,
+      projectDir,
+      outDir,
+      routes: routes.map((r) => r.route),
+      files,
+      totalBytes,
+      totalGzipBytes,
+    };
   } catch (err) {
     return {
       ok: false,
       projectDir: '',
       outDir: '',
+      routes: [],
       files: [],
       totalBytes: 0,
       totalGzipBytes: 0,

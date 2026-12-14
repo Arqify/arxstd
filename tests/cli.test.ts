@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { buildArxProduction } from '../src/buildModule';
+import { startArxDevServer } from '../src/devServer';
 import { handleLocalMcpRequest } from '../src/localMcpServer';
 import { checkArxProject, createArxProject, deleteArxProject, listArxProjects } from '../src/projectCommands';
 import { validateProjectName } from '../src/projectSecurity';
@@ -126,6 +127,78 @@ test('ARX Production Build Module generates minified index.html, styles.min.css,
     // Security: block path traversal in outDir
     const unsafe = buildArxProduction({ projectDir: created.projectDir, outDir: '../escape-dist' });
     assert.equal(unsafe.ok, false);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('ARX Multi-Route SPA/SSG, assets bundling, .env leak guard, and std dev server', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'arx-spa-test-'));
+  try {
+    const created = createArxProject({ name: 'shop-spa', template: 'web', workspaceDir: tmpRoot });
+    assert.equal(created.ok, true, created.error);
+
+    // Add asset + .env (public + private)
+    fs.mkdirSync(path.join(created.projectDir, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(created.projectDir, 'assets', 'logo.svg'), '<svg></svg>', 'utf8');
+    fs.writeFileSync(
+      path.join(created.projectDir, '.env'),
+      'ARX_PUBLIC_STORE=ArqifyShop\nSTRIPE_SECRET_KEY=sk_live_secret_123\n',
+      'utf8',
+    );
+
+    // 1. Secret Leak Guard blocks private env in client UI
+    fs.writeFileSync(
+      path.join(created.projectDir, 'app.arx'),
+      '@state k = env("STRIPE_SECRET_KEY")\n<interface route="/" title="Leak"><p>{{k}}</p></interface>',
+      'utf8',
+    );
+    const leaked = buildArxProduction({ projectDir: created.projectDir, outDir: 'dist' });
+    assert.equal(leaked.ok, false);
+    assert.ok(leaked.error?.includes('STRIPE_SECRET_KEY'));
+
+    // 2. Valid Multi-Route SPA + ARX_PUBLIC_STORE
+    fs.writeFileSync(
+      path.join(created.projectDir, 'app.arx'),
+      `@state storeName = env("ARX_PUBLIC_STORE")
+<interface route="/" title="Home">
+  <box><h1>{{storeName}}</h1><a href="/about">About</a></box>
+</interface>
+<interface route="/about" title="About Page">
+  <box><h1>About {{storeName}}</h1><button onClick={() => navigate("/")}>Back</button></box>
+</interface>`,
+      'utf8',
+    );
+    const built = buildArxProduction({ projectDir: created.projectDir, outDir: 'dist' });
+    assert.equal(built.ok, true, built.error);
+    assert.deepEqual(built.routes, ['/', '/about']);
+    assert.ok(fs.existsSync(path.join(built.outDir, 'about', 'index.html')));
+    assert.ok(fs.existsSync(path.join(built.outDir, '_redirects')));
+    assert.ok(fs.existsSync(path.join(built.outDir, 'assets', 'logo.svg')));
+
+    const js = fs.readFileSync(path.join(built.outDir, 'app.min.js'), 'utf8');
+    assert.ok(js.includes('ArqifyShop'));
+    assert.ok(!js.includes('sk_live_secret_123'));
+    assert.doesNotThrow(() => new Function(js));
+
+    // 3. std dev server serves / and /about with live reload SSE script
+    const running = await startArxDevServer({ projectDir: created.projectDir, port: 4512 });
+    try {
+      const resHome = await fetch(running.url + '/');
+      assert.equal(resHome.status, 200);
+      const htmlHome = await resHome.text();
+      assert.ok(htmlHome.includes('/__arx_hmr'));
+
+      const resAbout = await fetch(running.url + '/about');
+      assert.equal(resAbout.status, 200);
+      const htmlAbout = await resAbout.text();
+      assert.ok(htmlAbout.includes('About Page'));
+
+      const resAsset = await fetch(running.url + '/assets/logo.svg');
+      assert.equal(resAsset.status, 200);
+    } finally {
+      running.close();
+    }
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }

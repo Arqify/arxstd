@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { buildArxProduction } from './buildModule';
+import { startArxDevServer, startArxProdServer } from './devServer';
 import { startLocalArxMcpStdio } from './localMcpServer';
 import {
   checkArxProject,
@@ -87,7 +88,9 @@ COMMANDS
   repl                                Start interactive ARX terminal (write & run code live)
   -e "<code>"                         Evaluate a one-line ARX expression/script
   new <name> [flags]                  Create a new local ARX project (alias: create)
-  build [projectDir] [--out <dir>]    Build compressed production bundle (index.html, min JS/CSS)
+  dev [projectDir] [--port <n>]       Start localhost dev server with live auto-reload
+  build [projectDir] [--out <dir>]    Build compressed SPA/SSG bundle + assets + .env guard
+  start [projectDir] [--port <n>]     Serve compiled production dist/ locally
   check [projectDir | file.arx]       Validate ARX syntax and Zero-Trust diagnostics
   list [--dir <path>]                 List verified ARX projects in workspace (alias: ls)
   delete <name> --yes [--dir <path>]  Safely delete a verified ARX project (alias: rm)
@@ -186,6 +189,36 @@ Docs:     https://docs.arqify.com`);
     return;
   }
 
+  if (cmd === 'dev') {
+    const target = argv[1] && !argv[1].startsWith('--') ? argv[1] : dirFlag;
+    const portRaw = readFlagValue(argv, '--port') ?? readFlagValue(argv, '-p');
+    const port = portRaw ? Number.parseInt(portRaw, 10) : 3000;
+    void startArxDevServer({
+      projectDir: target,
+      port: Number.isFinite(port) && port > 0 ? port : 3000,
+    }).catch((err: unknown) => {
+      console.error(`Dev server failed: ${err instanceof Error ? err.message : String(err)}`);
+      process.exit(1);
+    });
+    return;
+  }
+
+  if (cmd === 'start') {
+    const target = argv[1] && !argv[1].startsWith('--') ? argv[1] : dirFlag;
+    const portRaw = readFlagValue(argv, '--port') ?? readFlagValue(argv, '-p');
+    const outFlag = readFlagValue(argv, '--out');
+    const port = portRaw ? Number.parseInt(portRaw, 10) : 3000;
+    void startArxProdServer({
+      projectDir: target,
+      outDir: outFlag,
+      port: Number.isFinite(port) && port > 0 ? port : 3000,
+    }).catch((err: unknown) => {
+      console.error(`Start server failed: ${err instanceof Error ? err.message : String(err)}`);
+      process.exit(1);
+    });
+    return;
+  }
+
   if (cmd === 'build') {
     const target = argv[1] && !argv[1].startsWith('--') ? argv[1] : dirFlag;
     const outFlag = readFlagValue(argv, '--out');
@@ -195,6 +228,9 @@ Docs:     https://docs.arqify.com`);
       process.exit(1);
     }
     console.log(`ARX Production Build complete -> ${res.outDir}`);
+    if (res.routes.length > 0) {
+      console.log(`  Routes: ${res.routes.join(', ')}`);
+    }
     for (const f of res.files) {
       console.log(`  ${f.name.padEnd(18)} ${(f.bytes / 1024).toFixed(2)} kB | gzip: ${(f.gzipBytes / 1024).toFixed(2)} kB`);
     }
