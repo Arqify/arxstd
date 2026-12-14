@@ -6,6 +6,7 @@ import test from 'node:test';
 import { handleLocalMcpRequest } from '../src/localMcpServer';
 import { checkArxProject, createArxProject, deleteArxProject, listArxProjects } from '../src/projectCommands';
 import { validateProjectName } from '../src/projectSecurity';
+import { evalReplLine } from '../src/repl';
 import { runArx } from '../src/runtime';
 
 test('ARX v1.3 runtime supports Math.*, nested 2D grid/object writes, block lambdas, for-let-of, splice/fill, and static refs', () => {
@@ -86,4 +87,16 @@ test('ARX global CLI & Local MCP securely create, check, list, and delete projec
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
+});
+
+test('ARX Interactive REPL persists variables across lines and auto-prints expressions', () => {
+  const history: string[] = [];
+  assert.equal(evalReplLine('@state x = 10', history).ok, true);
+  assert.equal(evalReplLine('x += 5', history).ok, true);
+  const exprRes = evalReplLine('x * 2', history);
+  assert.equal(exprRes.ok, true);
+  assert.deepEqual(exprRes.lines, ['30']);
+  const mathRes = evalReplLine('Math.sqrt(81)', history);
+  assert.equal(mathRes.ok, true);
+  assert.deepEqual(mathRes.lines, ['9']);
 });

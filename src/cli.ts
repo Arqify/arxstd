@@ -9,6 +9,7 @@ import {
   listArxProjects,
 } from './projectCommands';
 import type { ArxProjectTemplate } from './projectTemplates';
+import { startArxRepl } from './repl';
 import { runArx } from './runtime';
 
 function readFlagValue(args: string[], flag: string): string | undefined {
@@ -81,6 +82,9 @@ USAGE
 
 COMMANDS
   <file.arx>                          Run an ARX script file directly
+  run <file.arx>                      Run an ARX script file (alias for direct run)
+  repl                                Start interactive ARX terminal (write & run code live)
+  -e "<code>"                         Evaluate a one-line ARX expression/script
   new <name> [flags]                  Create a new local ARX project (alias: create)
   check [projectDir | file.arx]       Validate ARX syntax and Zero-Trust diagnostics
   list [--dir <path>]                 List verified ARX projects in workspace (alias: ls)
@@ -185,6 +189,42 @@ Docs:     https://docs.arqify.com`);
     const res = checkArxProject(target);
     console.log(res.report);
     if (!res.ok) process.exit(1);
+    return;
+  }
+
+  if (cmd === 'repl' || cmd === '-i') {
+    startArxRepl(ARX_BANNER);
+    return;
+  }
+
+  if (cmd === '-e' || cmd === '--eval') {
+    const code = argv[1] ?? '';
+    if (!code) {
+      console.error('Error: Provide ARX code after -e, e.g. arx -e "std(20 + 6)"');
+      process.exit(1);
+    }
+    const result = runArx(code);
+    for (const entry of result.output) {
+      const prefix = entry.level === 'warn' ? '[warn] ' : entry.level === 'error' ? '[error] ' : '';
+      console.log(`${prefix}${entry.message}`);
+    }
+    if (!result.ok) process.exit(1);
+    return;
+  }
+
+  if (cmd === 'run') {
+    const fileArg = argv[1];
+    if (!fileArg) {
+      console.error('Error: Provide a .arx file path, e.g. arx run app.arx');
+      process.exit(1);
+    }
+    const source = readFileSync(resolve(fileArg), 'utf8');
+    const result = runArx(source);
+    for (const entry of result.output) {
+      const prefix = entry.level === 'warn' ? '[warn] ' : entry.level === 'error' ? '[error] ' : '';
+      console.log(`${prefix}${entry.message}`);
+    }
+    if (!result.ok) process.exit(1);
     return;
   }
 
