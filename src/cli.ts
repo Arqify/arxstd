@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { buildArxProduction } from './buildModule';
 import { startLocalArxMcpStdio } from './localMcpServer';
 import {
   checkArxProject,
@@ -86,6 +87,7 @@ COMMANDS
   repl                                Start interactive ARX terminal (write & run code live)
   -e "<code>"                         Evaluate a one-line ARX expression/script
   new <name> [flags]                  Create a new local ARX project (alias: create)
+  build [projectDir] [--out <dir>]    Build compressed production bundle (index.html, min JS/CSS)
   check [projectDir | file.arx]       Validate ARX syntax and Zero-Trust diagnostics
   list [--dir <path>]                 List verified ARX projects in workspace (alias: ls)
   delete <name> --yes [--dir <path>]  Safely delete a verified ARX project (alias: rm)
@@ -181,6 +183,22 @@ Docs:     https://docs.arqify.com`);
     for (const p of projects) {
       console.log(`- ${p.name} [${p.mode}] (${p.arxFileCount} .arx files) -> ${p.path}`);
     }
+    return;
+  }
+
+  if (cmd === 'build') {
+    const target = argv[1] && !argv[1].startsWith('--') ? argv[1] : dirFlag;
+    const outFlag = readFlagValue(argv, '--out');
+    const res = buildArxProduction({ projectDir: target, outDir: outFlag });
+    if (!res.ok) {
+      console.error(`Build failed: ${res.error}`);
+      process.exit(1);
+    }
+    console.log(`ARX Production Build complete -> ${res.outDir}`);
+    for (const f of res.files) {
+      console.log(`  ${f.name.padEnd(18)} ${(f.bytes / 1024).toFixed(2)} kB | gzip: ${(f.gzipBytes / 1024).toFixed(2)} kB`);
+    }
+    console.log(`  Total: ${(res.totalBytes / 1024).toFixed(2)} kB (gzip: ${(res.totalGzipBytes / 1024).toFixed(2)} kB)`);
     return;
   }
 

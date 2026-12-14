@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
+import { buildArxProduction } from './buildModule';
 import {
   checkArxProject,
   createArxProject,
@@ -75,6 +76,18 @@ const LOCAL_MCP_TOOLS = [
         content: { type: 'string', description: 'Full ARX file source code.' },
       },
       required: ['project', 'relativePath', 'content'],
+    },
+  },
+  {
+    name: 'arx_local_build_project',
+    description: 'Build a minified production bundle (dist/index.html, app.min.js, styles.min.css) for a local ARX project.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Project folder name inside workspace.' },
+        outDir: { type: 'string', description: 'Optional output directory name (default: dist).' },
+      },
+      required: ['name'],
     },
   },
   {
@@ -164,6 +177,10 @@ export function handleLocalMcpRequest(req: JsonRpcReq, workspaceDir: string): Re
       } catch (err) {
         return ok({ ok: false, error: err instanceof Error ? err.message : String(err) });
       }
+    }
+    if (toolName === 'arx_local_build_project') {
+      const dir = resolveSafeProjectDir(workspaceDir, String(args.name ?? ''));
+      return ok(buildArxProduction({ projectDir: dir, outDir: typeof args.outDir === 'string' ? args.outDir : 'dist' }));
     }
     if (toolName === 'arx_local_delete_project') {
       const name = String(args.name ?? '');

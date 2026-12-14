@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { buildArxProduction } from '../src/buildModule';
 import { handleLocalMcpRequest } from '../src/localMcpServer';
 import { checkArxProject, createArxProject, deleteArxProject, listArxProjects } from '../src/projectCommands';
 import { validateProjectName } from '../src/projectSecurity';
@@ -99,4 +100,32 @@ test('ARX Interactive REPL persists variables across lines and auto-prints expre
   const mathRes = evalReplLine('Math.sqrt(81)', history);
   assert.equal(mathRes.ok, true);
   assert.deepEqual(mathRes.lines, ['9']);
+});
+
+test('ARX Production Build Module generates minified index.html, styles.min.css, and app.min.js with gzip stats', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'arx-build-test-'));
+  try {
+    const created = createArxProject({ name: 'rabbit-prod', template: 'game', workspaceDir: tmpRoot });
+    assert.equal(created.ok, true, created.error);
+
+    const built = buildArxProduction({ projectDir: created.projectDir, outDir: 'dist' });
+    assert.equal(built.ok, true, built.error);
+    assert.equal(built.files.length, 3);
+    assert.ok(built.totalBytes > 200);
+    assert.ok(built.totalGzipBytes > 100 && built.totalGzipBytes < built.totalBytes);
+
+    const html = fs.readFileSync(path.join(built.outDir, 'index.html'), 'utf8');
+    const css = fs.readFileSync(path.join(built.outDir, 'styles.min.css'), 'utf8');
+    const js = fs.readFileSync(path.join(built.outDir, 'app.min.js'), 'utf8');
+
+    assert.ok(html.includes('<!DOCTYPE html>') && html.includes('./app.min.js') && html.includes('./styles.min.css'));
+    assert.ok(css.includes('--brand:#111111') && !css.includes('\n'));
+    assert.ok(js.includes('stepGame') && js.includes('setInterval') && !js.includes('\n'));
+
+    // Security: block path traversal in outDir
+    const unsafe = buildArxProduction({ projectDir: created.projectDir, outDir: '../escape-dist' });
+    assert.equal(unsafe.ok, false);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
 });
