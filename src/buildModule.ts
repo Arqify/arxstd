@@ -444,6 +444,14 @@ function __render(){
         var wrap=document.createElement("div");
         wrap.style.display="contents";
         wrap.innerHTML=raw;
+        wrap.querySelectorAll("[data-arx-expr]").forEach(function(node){
+          var ex=(node.getAttribute("data-arx-expr")||"").trim();
+          if(ex===alias){node.textContent=String(row);node.removeAttribute("data-arx-expr");} else if(ex.indexOf(alias+".")===0&&row&&typeof row==="object"){
+            var v=row[ex.slice(alias.length+1)];
+            node.textContent=(v===null||v===undefined)?"":String(v);
+            node.removeAttribute("data-arx-expr");
+          }
+        });
         el.appendChild(wrap);
       });
     }
