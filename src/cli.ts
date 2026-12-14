@@ -121,6 +121,7 @@ EXAMPLES
 DOCS & ECOSYSTEM
   Docs:       https://docs.arqify.com
   Playground: https://arqify.org/docs/playground
+  Desktop:    https://arqify.org/download
   Package:    @arqify/arxstd (MIT)
 `);
 }
@@ -141,7 +142,8 @@ function main(): void {
 Commands: arx, std, create-arx
 Runtime:  Node ${process.version} (${process.platform}/${process.arch})
 CWD:      ${process.cwd()}
-Docs:     https://docs.arqify.com`);
+Docs:     https://docs.arqify.com
+Desktop:  https://arqify.org/download`);
     return;
   }
 
