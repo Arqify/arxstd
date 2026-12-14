@@ -18,16 +18,16 @@ function readFlagValue(args: string[], flag: string): string | undefined {
 }
 
 function printHelp(): void {
-  console.log(`ARX CLI v1.3 (@arqify/arxstd) - Zero-Trust Language Runtime, Project Manager & Local MCP
+  console.log(`ARX CLI v1.3 (@arqify/arxstd) - supports both 'arx' and 'std' commands
 
 Usage:
-  arx <file.arx>                                        Run an ARX script file
-  arx create <name> [--web | --game | --video] [--dir <path>]
-  arx delete <name> --yes [--dir <path>]                Safely delete a verified ARX project
-  arx list [--dir <path>]                               List ARX projects in workspace
+  arx <file.arx> | std <file.arx>                       Run an ARX script file
+  arx new <name> [--web | --game | --video] [--dir <p>] Create a new local ARX project (alias: create)
+  arx delete <name> --yes [--dir <path>]                Safely delete a verified ARX project (alias: rm)
+  arx list [--dir <path>]                               List ARX projects in workspace (alias: ls)
   arx check [projectDir | file.arx]                     Validate ARX syntax & diagnostics
   arx mcp [--dir <path>]                                Start offline Zero-Trust Local MCP server
-  arx --version                                         Show ARX CLI version
+  arx --version | std --version                         Show ARX CLI version
 `);
 }
 
@@ -46,7 +46,7 @@ function main(): void {
     return;
   }
 
-  if (cmd === 'create') {
+  if (cmd === 'new' || cmd === 'create') {
     const name = argv[1] ?? '';
     const template: ArxProjectTemplate = argv.includes('--video')
       ? 'video'
@@ -63,7 +63,7 @@ function main(): void {
     return;
   }
 
-  if (cmd === 'delete') {
+  if (cmd === 'delete' || cmd === 'rm') {
     const name = argv[1] ?? '';
     const force = argv.includes('--yes') || argv.includes('-y');
     const res = deleteArxProject({ name, workspaceDir: dirFlag, force });
@@ -75,7 +75,7 @@ function main(): void {
     return;
   }
 
-  if (cmd === 'list') {
+  if (cmd === 'list' || cmd === 'ls') {
     const projects = listArxProjects(dirFlag);
     if (projects.length === 0) {
       console.log('No verified ARX projects found in workspace.');

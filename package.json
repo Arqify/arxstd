@@ -5,7 +5,9 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "arx": "./dist/cli.js"
+    "arx": "./dist/cli.js",
+    "std": "./dist/cli.js",
+    "create-arx": "./dist/createArx.js"
   },
   "exports": {
     ".": {
