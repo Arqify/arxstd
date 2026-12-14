@@ -257,6 +257,12 @@ function replaceStyleAttrs(input: string): string {
 function compileFragmentHtml(rawInner: string, clickHandlers: string[]): string {
   let inner = rawInner;
   inner = inner.replace(/^\s*\/\/.*$/gm, '');
+  const svgPlaceholders: string[] = [];
+  inner = inner.replace(/<svg\b[\s\S]*?<\/svg>/gi, (svgBlock) => {
+    const token = `__ARX_SVG_${svgPlaceholders.length}__`;
+    svgPlaceholders.push(svgBlock);
+    return token;
+  });
   inner = inner.replace(/<([A-Z][a-zA-Z0-9]*)\b[^>]*\/>/g, '');
   inner = inner.replace(/<when\s+condition=\{([^}]+)\}>([\s\S]*?)<\/when>/gi, (_m, cond: string, body: string) => {
     return `<div data-arx-when="${escapeHtml(cond.trim())}" style="display:contents">${body}</div>`;
@@ -295,12 +301,16 @@ function compileFragmentHtml(rawInner: string, clickHandlers: string[]): string 
   inner = mergeDuplicateStyleAttrs(inner);
   inner = inner.replace(/\bhref="([^"]*)"/g, (_m, url: string) => `href="${escapeHtml(sanitizeUrl(url))}"`);
   inner = inner.replace(/<(div|span|section|header|footer|p|h[1-6]|button)\b([^>]*)\/>/gi, '<$1$2></$1>');
-  return inner.replace(/(>)([^<]*\{\{[^}]+\}\}[^<]*)(<)/g, (_m, gt: string, txt: string, lt: string) => {
+  inner = inner.replace(/(>)([^<]*\{\{[^}]+\}\}[^<]*)(<)/g, (_m, gt: string, txt: string, lt: string) => {
     const encoded = txt.replace(/\{\{([^}]+)\}\}/g, (_im, expr: string) => {
       return `<span data-arx-expr="${escapeHtml(expr.trim())}"></span>`;
     });
     return `${gt}${encoded}${lt}`;
   });
+  for (let i = 0; i < svgPlaceholders.length; i += 1) {
+    inner = inner.replace(`__ARX_SVG_${i}__`, () => svgPlaceholders[i]);
+  }
+  return inner;
 }
 
 function compileAllInterfaces(source: string): {
@@ -317,10 +327,17 @@ function compileAllInterfaces(source: string): {
     const titleMatch = /title\s*=\s*["']([^"']+)["']/.exec(attrs);
     const route = routeMatch?.[1]?.trim() || '/';
     const title = titleMatch?.[1]?.trim() || 'ARX App';
-    const ifaceStyleParts: string[] = ['position:relative'];
+    const ifaceStyleParts: string[] = ['position:relative', 'width:100%', 'min-height:100vh'];
     const styleReplaced = replaceStyleAttrs(attrs);
     const inlineStyleMatch = /\bstyle="([^"]*)"/.exec(styleReplaced);
-    if (inlineStyleMatch?.[1]) ifaceStyleParts.push(inlineStyleMatch[1]);
+    if (inlineStyleMatch?.[1]) {
+      const cleanedRootStyle = inlineStyleMatch[1]
+        .split(';')
+        .map((d) => d.trim())
+        .filter((d) => d && !/^width\s*:\s*\d+(?:\.\d+)?px$/i.test(d))
+        .join(';');
+      if (cleanedRootStyle) ifaceStyleParts.push(cleanedRootStyle);
+    }
     const clxMatch = /\b(?:clx|className|class)="([^"]*)"/.exec(attrs);
     if (clxMatch?.[1]) {
       const clxCss = compileClxToCss(clxMatch[1]);
