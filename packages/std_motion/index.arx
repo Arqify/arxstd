@@ -1,0 +1,6 @@
+// std_motion v1.4.0 - Official ARX Motion & Parallax Library
+// Installed in .arx_packages/std_motion/
+// Global API: std_motion.to, std_motion.fromTo, std_motion.preset,
+// std_motion.scrollReveal, std_motion.parallax, std_motion.tilt3d,
+// std_motion.magnetic, std_motion.splitText, std_motion.counter,
+// std_motion.timeline, std_motion.listPresets

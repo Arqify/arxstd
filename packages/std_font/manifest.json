@@ -1,0 +1,9 @@
+{
+  "id": "std_font",
+  "version": "1.4.0",
+  "category": "Typography",
+  "aliases": ["std/font", "std/fonts", "std_fonts", "font"],
+  "description": "Zero-config Google Fonts loader and 100% offline local @font-face loader (.woff2, .ttf, .otf) with CSS variable tokens.",
+  "entry": "index.arx",
+  "runtime": "runtime.js"
+}

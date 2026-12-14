@@ -233,23 +233,25 @@ test('ARX built-in package manager installs, SHA-256 verifies, bundles, and remo
     assert.equal(created.ok, true, created.error);
 
     const added = addArxPackages(
-      ['std_motion', 'std_font', 'std_icon', 'std_commerce', 'std_video_fx', 'std_website'],
+      ['std_motion', 'std_font', 'std_lucide', 'std_material_icons', 'std_commerce', 'std_video_fx', 'std_website'],
       created.projectDir,
     );
     assert.equal(added.ok, true, added.error);
-    assert.equal(added.installed.length, 6);
+    assert.equal(added.installed.length, 7);
     assert.ok(fs.existsSync(path.join(created.projectDir, '.arx_packages', 'lock.json')));
+    assert.ok(fs.existsSync(path.join(created.projectDir, '.arx_packages', 'std_motion', 'manifest.json')));
+    assert.ok(fs.existsSync(path.join(created.projectDir, '.arx_packages', 'std_motion', 'README.md')));
 
     const cfg = fs.readFileSync(path.join(created.projectDir, '.config.std'), 'utf8');
-    assert.ok(cfg.includes('std_motion') && cfg.includes('std_video_fx'));
+    assert.ok(cfg.includes('std_motion') && cfg.includes('std_material_icons') && cfg.includes('std_lucide'));
 
     const built = buildArxProduction({ projectDir: created.projectDir, outDir: 'dist' });
     assert.equal(built.ok, true, built.error);
 
     const js = fs.readFileSync(path.join(built.outDir, 'app.min.js'), 'utf8');
-    assert.ok(js.includes('std_motion') && js.includes('scrollReveal') && js.includes('parallax'));
-    assert.ok(js.includes('std_font') && js.includes('std_icon') && js.includes('std_commerce'));
-    assert.ok(js.includes('std_video_fx') && js.includes('std_website'));
+    assert.ok(js.includes('std_motion') && js.includes('scrollReveal') && js.includes('tilt3d'));
+    assert.ok(js.includes('std_font') && js.includes('std_lucide') && js.includes('std_material_icons'));
+    assert.ok(js.includes('std_commerce') && js.includes('std_video_fx') && js.includes('std_website'));
     assert.doesNotThrow(() => new Function(js));
 
     const removed = removeArxPackage('std_video_fx', created.projectDir);

@@ -1,0 +1,9 @@
+{
+  "id": "std_website",
+  "version": "1.4.0",
+  "category": "Web",
+  "aliases": ["std/website", "website", "web"],
+  "description": "Production website utilities: smooth scrolling, clipboard copy, architectural toasts, dark mode toggle, and dynamic SEO meta tags.",
+  "entry": "index.arx",
+  "runtime": "runtime.js"
+}

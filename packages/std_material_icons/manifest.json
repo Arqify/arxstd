@@ -1,0 +1,9 @@
+{
+  "id": "std_material_icons",
+  "version": "1.4.0",
+  "category": "Icons",
+  "aliases": ["std/material_icons", "material_icons", "google_icons"],
+  "description": "Use all 3,000+ Google Material Symbols icons in ARX simply by copying any Google Fonts icon name.",
+  "entry": "index.arx",
+  "runtime": "runtime.js"
+}

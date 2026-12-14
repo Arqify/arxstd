@@ -8,16 +8,16 @@ import {
   resolveSafeWorkspaceRoot,
 } from './projectSecurity';
 import {
-  OFFICIAL_STD_PACKAGES,
+  loadOfficialStdPackages,
   resolveOfficialStdPackage,
   type OfficialStdPackageDef,
-  type OfficialStdPackageId,
 } from './stdRegistryData';
 
 export interface ArxPackageLockEntry {
-  id: OfficialStdPackageId;
+  id: string;
   version: string;
   sha256: string;
+  files: string[];
   installedAt: string;
 }
 
@@ -48,7 +48,7 @@ function readLockFile(projectDir: string): ArxPackageLockFile {
       return { lockVersion: 1, packages: parsed.packages };
     }
   } catch {
-    // Fall through to clean lock
+    // Fall through
   }
   return { lockVersion: 1, packages: {} };
 }
@@ -72,23 +72,19 @@ function syncConfigPackagesList(projectDir: string, pkgIds: string[]): void {
 }
 
 export function listOfficialArxPackages(): OfficialStdPackageDef[] {
-  return Object.values(OFFICIAL_STD_PACKAGES);
+  return Object.values(loadOfficialStdPackages());
 }
 
 export function listInstalledArxPackages(projectDirRaw?: string): ArxPackageLockEntry[] {
   try {
     const projectDir = resolveSafeWorkspaceRoot(projectDirRaw);
-    const lock = readLockFile(projectDir);
-    return Object.values(lock.packages);
+    return Object.values(readLockFile(projectDir).packages);
   } catch {
     return [];
   }
 }
 
-export function addArxPackages(
-  rawNames: string[],
-  projectDirRaw?: string,
-): PackageActionResult {
+export function addArxPackages(rawNames: string[], projectDirRaw?: string): PackageActionResult {
   try {
     const projectDir = resolveSafeWorkspaceRoot(projectDirRaw);
     if (!hasStdProjectConfig(projectDir)) {
@@ -102,7 +98,7 @@ export function addArxPackages(
       return {
         ok: false,
         installed: [],
-        error: 'Specify at least one package, e.g. std add std_motion std_font',
+        error: 'Specify at least one package, e.g. std add std_motion std_lucide',
       };
     }
 
@@ -112,15 +108,16 @@ export function addArxPackages(
     for (const raw of rawNames) {
       const def = resolveOfficialStdPackage(raw);
       if (!def) {
-        const available = Object.keys(OFFICIAL_STD_PACKAGES).join(', ');
         return {
           ok: false,
           installed: added,
-          error: `Unknown ARX package '${raw}'. Available official packages: ${available}`,
+          error: `Unknown ARX package '${raw}'. Browse official packages at https://arqify.com/packages`,
         };
       }
       const pkgDir = resolveSafeFileInProject(projectDir, `${PACKAGES_DIR}/${def.id}`);
       fs.mkdirSync(pkgDir, { recursive: true });
+      fs.writeFileSync(path.join(pkgDir, 'manifest.json'), def.manifestRaw, 'utf8');
+      fs.writeFileSync(path.join(pkgDir, 'README.md'), def.readmeRaw, 'utf8');
       fs.writeFileSync(path.join(pkgDir, 'index.arx'), def.arxStub, 'utf8');
       fs.writeFileSync(path.join(pkgDir, 'runtime.js'), def.runtimeJs, 'utf8');
 
@@ -128,6 +125,7 @@ export function addArxPackages(
         id: def.id,
         version: def.version,
         sha256: sha256Hex(def.runtimeJs),
+        files: ['manifest.json', 'README.md', 'index.arx', 'runtime.js'],
         installedAt: new Date().toISOString(),
       };
       added.push(def.id);
@@ -145,10 +143,7 @@ export function addArxPackages(
   }
 }
 
-export function removeArxPackage(
-  rawName: string,
-  projectDirRaw?: string,
-): PackageActionResult {
+export function removeArxPackage(rawName: string, projectDirRaw?: string): PackageActionResult {
   try {
     const projectDir = resolveSafeWorkspaceRoot(projectDirRaw);
     const def = resolveOfficialStdPackage(rawName);
@@ -174,16 +169,17 @@ export function removeArxPackage(
 }
 
 export function loadInstalledPackageRuntimes(projectDir: string, source: string): {
-  packageIds: OfficialStdPackageId[];
+  packageIds: string[];
   runtimeBundleJs: string;
 } {
-  const needed = new Set<OfficialStdPackageId>();
+  const catalog = loadOfficialStdPackages();
+  const needed = new Set<string>();
   const lock = readLockFile(projectDir);
   for (const id of Object.keys(lock.packages)) {
     const def = resolveOfficialStdPackage(id);
     if (def) needed.add(def.id);
   }
-  for (const def of Object.values(OFFICIAL_STD_PACKAGES)) {
+  for (const def of Object.values(catalog)) {
     const names = [def.id, ...def.aliases];
     if (names.some((n) => source.includes(n))) {
       needed.add(def.id);
@@ -193,7 +189,8 @@ export function loadInstalledPackageRuntimes(projectDir: string, source: string)
   const chunks: string[] = [];
   const ids = Array.from(needed);
   for (const id of ids) {
-    const def = OFFICIAL_STD_PACKAGES[id];
+    const def = catalog[id];
+    if (!def) continue;
     const lockEntry = lock.packages[id];
     const localRuntimePath = path.join(projectDir, PACKAGES_DIR, id, 'runtime.js');
     if (lockEntry && fs.existsSync(localRuntimePath)) {

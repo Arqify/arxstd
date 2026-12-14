@@ -1,0 +1,2 @@
+// std_commerce v1.4.0 - Persistent Cart, Coupons & Catalog Filter Engine
+// Global API: std_commerce.add, remove, updateQty, clear, applyCoupon, count, subtotal, total, formatPrice, filter

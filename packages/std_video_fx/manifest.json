@@ -1,0 +1,9 @@
+{
+  "id": "std_video_fx",
+  "version": "1.4.0",
+  "category": "Video FX",
+  "aliases": ["std/video_fx", "std/fx", "video_fx", "fx"],
+  "description": "Special effects, kinetic titles, transitions, film color grading, letterbox, and vignette presets for @video and motion scenes.",
+  "entry": "index.arx",
+  "runtime": "runtime.js"
+}

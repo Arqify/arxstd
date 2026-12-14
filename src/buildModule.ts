@@ -496,6 +496,8 @@ function __render(){
     el.setAttribute("style",resolved);
   });
   if(typeof std_icon!=="undefined"&&std_icon.hydrate)std_icon.hydrate();
+  if(typeof std_lucide!=="undefined"&&std_lucide.hydrate)std_lucide.hydrate();
+  if(typeof std_material_icons!=="undefined"&&std_material_icons.hydrate)std_material_icons.hydrate();
 }
 ${fns.join('\n')}
 ${clickCases}

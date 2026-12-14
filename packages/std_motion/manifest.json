@@ -1,0 +1,9 @@
+{
+  "id": "std_motion",
+  "version": "1.4.0",
+  "category": "Animation",
+  "aliases": ["std/motion", "motion", "gsap"],
+  "description": "GSAP-class web animation engine with 100+ composable motion effects, scrollReveal, 60fps parallax, 3D tilt, magnetic buttons, stagger grids, and chained timelines.",
+  "entry": "index.arx",
+  "runtime": "runtime.js"
+}

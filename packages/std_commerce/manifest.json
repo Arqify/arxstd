@@ -1,0 +1,9 @@
+{
+  "id": "std_commerce",
+  "version": "1.4.0",
+  "category": "Commerce",
+  "aliases": ["std/commerce", "commerce", "shop", "cart"],
+  "description": "Persistent shopping cart, coupon math, multi-currency price formatting, and live catalog filtering.",
+  "entry": "index.arx",
+  "runtime": "runtime.js"
+}

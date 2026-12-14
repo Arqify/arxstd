@@ -1,0 +1,9 @@
+{
+  "id": "std_lucide",
+  "version": "1.4.0",
+  "category": "Icons",
+  "aliases": ["std/lucide", "lucide", "std_icon", "std/icon", "std/icons"],
+  "description": "All 1,500+ Lucide SVG icons by name plus XSS-sanitized offline local SVG icon loader from assets/icons/.",
+  "entry": "index.arx",
+  "runtime": "runtime.js"
+}
