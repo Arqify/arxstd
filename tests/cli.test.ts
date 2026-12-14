@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { buildArxProduction } from '../src/buildModule';
 import { startArxDevServer } from '../src/devServer';
+import { addArxPackages, removeArxPackage } from '../src/packageManager';
 import { handleLocalMcpRequest } from '../src/localMcpServer';
 import { checkArxProject, createArxProject, deleteArxProject, listArxProjects } from '../src/projectCommands';
 import { validateProjectName } from '../src/projectSecurity';
@@ -222,5 +223,39 @@ test('ARX std dev refuses to start when .config.std is missing', async () => {
     );
   } finally {
     fs.rmSync(emptyDir, { recursive: true, force: true });
+  }
+});
+
+test('ARX built-in package manager installs, SHA-256 verifies, bundles, and removes std_* libraries', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'arx-pkg-test-'));
+  try {
+    const created = createArxProject({ name: 'motion-shop', template: 'web', workspaceDir: tmpRoot });
+    assert.equal(created.ok, true, created.error);
+
+    const added = addArxPackages(
+      ['std_motion', 'std_font', 'std_icon', 'std_commerce', 'std_video_fx', 'std_website'],
+      created.projectDir,
+    );
+    assert.equal(added.ok, true, added.error);
+    assert.equal(added.installed.length, 6);
+    assert.ok(fs.existsSync(path.join(created.projectDir, '.arx_packages', 'lock.json')));
+
+    const cfg = fs.readFileSync(path.join(created.projectDir, '.config.std'), 'utf8');
+    assert.ok(cfg.includes('std_motion') && cfg.includes('std_video_fx'));
+
+    const built = buildArxProduction({ projectDir: created.projectDir, outDir: 'dist' });
+    assert.equal(built.ok, true, built.error);
+
+    const js = fs.readFileSync(path.join(built.outDir, 'app.min.js'), 'utf8');
+    assert.ok(js.includes('std_motion') && js.includes('scrollReveal') && js.includes('parallax'));
+    assert.ok(js.includes('std_font') && js.includes('std_icon') && js.includes('std_commerce'));
+    assert.ok(js.includes('std_video_fx') && js.includes('std_website'));
+    assert.doesNotThrow(() => new Function(js));
+
+    const removed = removeArxPackage('std_video_fx', created.projectDir);
+    assert.equal(removed.ok, true, removed.error);
+    assert.equal(fs.existsSync(path.join(created.projectDir, '.arx_packages', 'std_video_fx')), false);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });

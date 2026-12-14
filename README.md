@@ -63,6 +63,28 @@ std update               # Update global CLI to latest version
 
 ---
 
+## Built-In Package Manager (`std add`) & Official Libraries
+
+Install official zero-dependency ARX libraries with SHA-256 lockfile verification (no `node_modules` bloat):
+
+```bash
+std packages                                       # List all official libraries
+std add std_motion std_font std_icon std_commerce  # Install for web & e-commerce
+std add std_video_fx std_website                   # Install video FX & web helpers
+std remove std_video_fx                            # Remove a package
+```
+
+| Package | Purpose |
+| :--- | :--- |
+| **`std_motion`** | GSAP-inspired `to()`, `fromTo()`, `scrollReveal()`, 60fps `parallax()`, and chained `timeline()` |
+| **`std_font`** | Zero-config font loader (`std_font.load`, `std_font.apply`) with CSS variables |
+| **`std_icon`** | Crisp architectural SVG icon set (`std_icon.svg`, `data-std-icon` auto-hydration) |
+| **`std_commerce`** | Persistent cart, coupons, price formatting, and live catalog filtering |
+| **`std_video_fx`** | Special effects & transitions for `@video` (`fade`, `zoomIn`, `blurIn`, `kineticPop`, `colorGrade`, `vignette`) |
+| **`std_website`** | Smooth scroll, clipboard copy, architectural toasts, and dynamic SEO meta tags |
+
+---
+
 ## Key Features (v1.3)
 
 - **Multi-Route SPA + SSG Bundler (`std build`):** Compiles `<interface route="/">`, `<interface route="/about">`, and dynamic `/item/:id` routes into minified `index.html`, pre-rendered route directories, `styles.min.css`, `app.min.js` (~2-5 kB gzip), `_redirects`, and `assets/`.

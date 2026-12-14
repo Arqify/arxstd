@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { buildArxProduction } from './buildModule';
 import { startArxDevServer, startArxProdServer } from './devServer';
 import { startLocalArxMcpStdio } from './localMcpServer';
+import { addArxPackages, listOfficialArxPackages, removeArxPackage } from './packageManager';
 import {
   checkArxProject,
   createArxProject,
@@ -91,6 +92,9 @@ COMMANDS
   -e "<code>"                         Evaluate a one-line ARX expression/script
   new <name> [flags]                  Create a new local ARX project (alias: create)
   init [dir]                          Create .config.std in an existing folder
+  add <pkg...> [--dir <path>]         Install official ARX packages (std_motion, std_font, std_icon, std_commerce, std_video_fx, std_website)
+  remove <pkg> [--dir <path>]         Remove an installed ARX package
+  packages                            List all official ARX packages (alias: pkg)
   dev [projectDir] [--port <n>]       Start localhost dev server with live auto-reload (requires .config.std)
   build [projectDir] [--out <dir>]    Build compressed SPA/SSG bundle + assets + .env guard
   start [projectDir] [--port <n>]     Serve compiled production dist/ locally
@@ -201,6 +205,38 @@ Desktop:  https://arqify.com/download`);
     for (const p of projects) {
       console.log(`- ${p.name} [${p.mode}] (${p.arxFileCount} .arx files) -> ${p.path}`);
     }
+    return;
+  }
+
+  if (cmd === 'packages' || cmd === 'pkg') {
+    console.log('\nOfficial ARX Packages (install with: std add <name>):\n');
+    for (const p of listOfficialArxPackages()) {
+      console.log(`  ${p.id.padEnd(15)} v${p.version}  ${p.description}`);
+    }
+    console.log('');
+    return;
+  }
+
+  if (cmd === 'add' || cmd === 'install') {
+    const pkgNames = argv.slice(1).filter((a, i, arr) => !a.startsWith('-') && arr[i - 1] !== '--dir');
+    const res = addArxPackages(pkgNames, dirFlag);
+    if (!res.ok) {
+      console.error(`Error: ${res.error}`);
+      process.exit(1);
+    }
+    console.log(`Installed ARX package(s): ${res.installed.join(', ')}`);
+    console.log('Verified with SHA-256 lockfile (.arx_packages/lock.json) and synced to .config.std.');
+    return;
+  }
+
+  if (cmd === 'remove' || cmd === 'uninstall') {
+    const pkgName = argv[1] ?? '';
+    const res = removeArxPackage(pkgName, dirFlag);
+    if (!res.ok) {
+      console.error(`Error: ${res.error}`);
+      process.exit(1);
+    }
+    console.log(`Removed ARX package: ${res.installed.join(', ')}`);
     return;
   }
 

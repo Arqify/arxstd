@@ -11,6 +11,7 @@ import {
   sanitizeUrl,
 } from './buildMinifier';
 import { detectClientSecretLeaks, loadArxProjectEnv } from './envLoader';
+import { loadInstalledPackageRuntimes } from './packageManager';
 import { resolveSafeFileInProject, resolveSafeWorkspaceRoot } from './projectSecurity';
 
 export interface BuildArtifactStat {
@@ -352,6 +353,7 @@ export function buildArxProduction(options: {
     const timers = extractTimers(source);
     const keyHandlers = extractKeyHandlers(source);
     const fns = extractFunctions(source);
+    const pkgRuntime = loadInstalledPackageRuntimes(projectDir, source);
     const { routes, clickHandlers } = compileAllInterfaces(source);
 
     const stateDecls = Object.entries(states).map(([k, v]) => `let ${k} = ${v};`).join('\n');
@@ -441,6 +443,7 @@ ${keyHandlers
 const __ENV=${JSON.stringify(loadedEnv.publicEnv)};
 function env(k){return Object.prototype.hasOwnProperty.call(__ENV,k)?__ENV[k]:"";}
 function std(){console.log.apply(console,arguments);}
+${pkgRuntime.runtimeBundleJs}
 ${stateDecls}
 ${constLets.join('\n')}
 ${routerCode}
@@ -492,6 +495,7 @@ function __render(){
     var resolved=tpl.replace(/\\{\\{([^}]+)\\}\\}/g,function(_,ex){return String(__evalExpr(ex));});
     el.setAttribute("style",resolved);
   });
+  if(typeof std_icon!=="undefined"&&std_icon.hydrate)std_icon.hydrate();
 }
 ${fns.join('\n')}
 ${clickCases}
