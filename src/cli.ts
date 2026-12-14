@@ -13,6 +13,7 @@ import {
 import type { ArxProjectTemplate } from './projectTemplates';
 import { startArxRepl } from './repl';
 import { runArx } from './runtime';
+import { getInstalledCliVersion, runCliUpdate } from './updateCommand';
 
 function readFlagValue(args: string[], flag: string): string | undefined {
   const idx = args.indexOf(flag);
@@ -95,6 +96,7 @@ COMMANDS
   list [--dir <path>]                 List verified ARX projects in workspace (alias: ls)
   delete <name> --yes [--dir <path>]  Safely delete a verified ARX project (alias: rm)
   mcp [--dir <path>]                  Start offline Zero-Trust Local MCP server
+  update [--check] [--force]          Check for and install the latest ARX CLI from npm (alias: upgrade)
   info                                Show package, runtime, and environment details
   help [command]                      Show help for CLI or a specific command (new, mcp)
 
@@ -144,7 +146,16 @@ Docs:     https://docs.arqify.com`);
   }
 
   if (cmd === '--version' || cmd === '-v') {
-    console.log('arx 1.3.0 (@arqify/arxstd)');
+    console.log(`arx ${getInstalledCliVersion()} (@arqify/arxstd)`);
+    return;
+  }
+
+  if (cmd === 'update' || cmd === 'upgrade') {
+    const checkOnly = argv.includes('--check');
+    const force = argv.includes('--force') || argv.includes('-f');
+    void runCliUpdate({ checkOnly, force }).then((code) => {
+      if (code !== 0) process.exit(code);
+    });
     return;
   }
 

@@ -9,6 +9,7 @@ import { handleLocalMcpRequest } from '../src/localMcpServer';
 import { checkArxProject, createArxProject, deleteArxProject, listArxProjects } from '../src/projectCommands';
 import { validateProjectName } from '../src/projectSecurity';
 import { evalReplLine } from '../src/repl';
+import { compareSemver, getInstalledCliVersion } from '../src/updateCommand';
 import { runArx } from '../src/runtime';
 
 test('ARX v1.3 runtime supports Math.*, nested 2D grid/object writes, block lambdas, for-let-of, splice/fill, and static refs', () => {
@@ -202,4 +203,12 @@ test('ARX Multi-Route SPA/SSG, assets bundling, .env leak guard, and std dev ser
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
+});
+
+test('ARX CLI update helper compares semver versions accurately', () => {
+  assert.equal(compareSemver('1.3.1', '1.3.0'), 1);
+  assert.equal(compareSemver('1.3.0', '1.3.0'), 0);
+  assert.equal(compareSemver('1.2.9', '1.3.0'), -1);
+  assert.equal(compareSemver('2.0.0', '1.9.9'), 1);
+  assert.match(getInstalledCliVersion(), /^\d+\.\d+\.\d+/);
 });
