@@ -278,6 +278,27 @@ function compileFragmentHtml(rawInner: string, clickHandlers: string[]): string 
   let inner = rawInner;
   inner = inner.replace(/^\s*\/\/.*$/gm, '');
   const svgPlaceholders: string[] = [];
+  // Handle ARX `<svg svgCode="<svg ...>...</svg>" style={...} />` before generic `<svg>...</svg>` matching
+  inner = inner.replace(
+    /<svg\b([^>]*?)\bsvgCode="((?:\\.|[^"])*)"([\s\S]*?)\/>/gi,
+    (_m, beforeAttrs: string, rawEscapedSvg: string, afterAttrs: string) => {
+      const unescapedSvg = rawEscapedSvg
+        .replace(/\\"/g, '"')
+        .replace(/\\n/g, ' ')
+        .replace(/\\\\/g, '\\')
+        .replace(/<script\b[\s\S]*?<\/script>/gi, '')
+        .replace(/\bon[a-z]+\s*=\s*(?:"[^"]*"|'[^']*')/gi, '');
+      const combinedAttrs = replaceStyleAttrs(`${beforeAttrs} ${afterAttrs}`);
+      const styleMatch = /\bstyle="([^"]*)"/.exec(combinedAttrs);
+      const clxMatch = /\b(?:clx|className|class)="([^"]*)"/.exec(combinedAttrs);
+      const clsAttr = clxMatch?.[1]?.trim() ? ` class="${escapeHtml(clxMatch[1].trim())}"` : '';
+      const styleParts = ['display:inline-flex', 'align-items:center', 'justify-content:center'];
+      if (styleMatch?.[1]) styleParts.push(styleMatch[1]);
+      const token = `__ARX_SVG_${svgPlaceholders.length}__`;
+      svgPlaceholders.push(`<span${clsAttr} style="${escapeHtml(styleParts.join(';'))}">${unescapedSvg}</span>`);
+      return token;
+    },
+  );
   inner = inner.replace(/<svg\b[\s\S]*?<\/svg>/gi, (svgBlock) => {
     const token = `__ARX_SVG_${svgPlaceholders.length}__`;
     svgPlaceholders.push(svgBlock);
