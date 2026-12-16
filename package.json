@@ -1,6 +1,6 @@
 {
   "name": "@arqify/arxstd",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "arxstd (v1.3) - Official ARX programming & interface language CLI, lexer, parser, standalone AST runtime, localhost dev server, SPA/SSG bundler, and Zero-Trust Local MCP by Arqify.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
