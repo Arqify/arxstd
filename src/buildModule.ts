@@ -42,6 +42,22 @@ function camelToKebab(k: string): string {
   return k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
 }
 
+function extractInlineStyleBlocksCss(source: string): string {
+  const chunks: string[] = [];
+  const re = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(source)) !== null) {
+    const clean = m[1]
+      .replace(/<\/style/gi, '')
+      .replace(/@import\s+[^;]+;/gi, '')
+      .replace(/expression\s*\([^)]*\)/gi, '')
+      .replace(/url\(\s*['"]?\s*javascript:[^)]*\)/gi, 'none')
+      .trim();
+    if (clean) chunks.push(clean);
+  }
+  return chunks.join('\n');
+}
+
 function extractTokensCss(projectDir: string, source: string): string {
   const tokenSources = [source];
   const tokensFile = path.join(projectDir, 'tokens.arx');
@@ -293,14 +309,22 @@ function compileFragmentHtml(rawInner: string, clickHandlers: string[]): string 
     clickHandlers.push(`${expr.trim()};__render();`);
     return `data-arx-click="${idx}"`;
   });
+  inner = inner.replace(/onClick=\{([^}]+)\}/g, (_m, expr: string) => {
+    const idx = clickHandlers.length;
+    clickHandlers.push(`${expr.trim()};__render();`);
+    return `data-arx-click="${idx}"`;
+  });
   inner = replaceStyleAttrs(inner);
   inner = inner.replace(/\bfill="([^"]*)"/g, (_m, color: string) => {
     const trimmed = color.trim();
     return trimmed ? `style="background-color:${escapeHtml(trimmed)}"` : '';
   });
   inner = inner.replace(/\b(?:clx|className|class)="([^"]*)"/g, (_m, cls: string) => {
-    const css = compileClxToCss(cls);
-    return css ? `style="${escapeHtml(css)}"` : '';
+    const trimmed = cls.trim();
+    const css = compileClxToCss(trimmed);
+    const clsAttr = trimmed ? `class="${escapeHtml(trimmed)}"` : '';
+    const styleAttr = css ? `style="${escapeHtml(css)}"` : '';
+    return [clsAttr, styleAttr].filter(Boolean).join(' ');
   });
   inner = mergeDuplicateStyleAttrs(inner);
   inner = inner.replace(/\bhref="([^"]*)"/g, (_m, url: string) => `href="${escapeHtml(sanitizeUrl(url))}"`);
@@ -345,12 +369,13 @@ function compileAllInterfaces(source: string): {
       if (cleanedRootStyle) ifaceStyleParts.push(cleanedRootStyle);
     }
     const clxMatch = /\b(?:clx|className|class)="([^"]*)"/.exec(attrs);
+    const rootClassAttr = clxMatch?.[1]?.trim() ? ` class="${escapeHtml(clxMatch[1].trim())}"` : '';
     if (clxMatch?.[1]) {
       const clxCss = compileClxToCss(clxMatch[1]);
       if (clxCss) ifaceStyleParts.push(clxCss);
     }
     const innerHtml = compileFragmentHtml(m[2], clickHandlers);
-    const bodyHtml = `<div style="${escapeHtml(ifaceStyleParts.join(';'))}">${innerHtml}</div>`;
+    const bodyHtml = `<div${rootClassAttr} style="${escapeHtml(ifaceStyleParts.join(';'))}">${innerHtml}</div>`;
     routes.push({ route, title, bodyHtml });
   }
   if (routes.length === 0) {
@@ -453,7 +478,8 @@ export function buildArxProduction(options: {
     const pkgRuntime = loadInstalledPackageRuntimes(projectDir, source);
     const { routes, clickHandlers, scopedCss } = compileAllInterfaces(source);
 
-    const baseCss = `${tokensCss}*,*::before,*::after{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}button{border:none;font:inherit}a{text-decoration:none;color:inherit}${scopedCss ? `\n${scopedCss}` : ''}`;
+    const inlineStyleCss = extractInlineStyleBlocksCss(source);
+    const baseCss = `${tokensCss}*,*::before,*::after{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}button{border:none;font:inherit}a{text-decoration:none;color:inherit}${inlineStyleCss ? `\n${inlineStyleCss}` : ''}${scopedCss ? `\n${scopedCss}` : ''}`;
     const minCss = minifyCss(baseCss);
 
     const stateDecls = Object.entries(states).map(([k, v]) => `let ${k} = ${v};`).join('\n');
