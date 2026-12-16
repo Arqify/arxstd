@@ -103,14 +103,15 @@ export function resolveProjectModuleGraph(projectDir: string, entryRel = 'app.ar
       return;
     }
 
-    const lex = tokenizeArx(raw);
+    const withoutStyles = stripInlineStyleBlocks(raw, cssChunks);
+    const lex = tokenizeArx(withoutStyles);
     for (const d of lex.diagnostics) {
       if (d.severity === 'error') {
         errors.push({ file: relLabel, line: d.line, code: d.code, message: d.message });
       }
     }
 
-    const imports = extractImportStatements(raw);
+    const imports = extractImportStatements(withoutStyles);
     for (const imp of imports) {
       if (VIRTUAL_IMPORT_RE.test(imp.specifier)) continue;
       const targetAbs = resolveImportTarget(projectDir, absPath, imp.specifier);
@@ -126,7 +127,6 @@ export function resolveProjectModuleGraph(projectDir: string, entryRel = 'app.ar
       visitFile(targetAbs);
     }
 
-    const withoutStyles = stripInlineStyleBlocks(raw, cssChunks);
     const withoutImports = stripImportStatements(withoutStyles);
     orderedSources.push(withoutImports);
   };
