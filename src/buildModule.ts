@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { bundleProjectAssets, readProjectInterfaceSources } from './buildAssets';
+import { compileBraceInterfaces } from './buildBraceCompiler';
 import {
   compileClxToCss,
   escapeHtml,
@@ -59,7 +60,7 @@ function extractTokensCss(projectDir: string, source: string): string {
 
 function extractStates(source: string): Record<string, string> {
   const states: Record<string, string> = {};
-  const re = /^\s*@state\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(.+)$/gm;
+  const re = /^\s*@?state\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(.+)$/gm;
   let m: RegExpExecArray | null;
   while ((m = re.exec(source)) !== null) {
     states[m[1]] = m[2].trim();
@@ -94,7 +95,10 @@ function extractKeyHandlers(source: string): Array<{ keys: string[]; body: strin
 }
 
 function extractTopConstsAndLets(source: string): string[] {
-  const ifaceIdx = source.search(/<interface\b/i);
+  const tagIfaceIdx = source.search(/<interface\b/i);
+  const braceIfaceIdx = source.search(/(?:^|[\r\n])\s*interface\s+["']/);
+  const candidates = [tagIfaceIdx, braceIfaceIdx].filter((i) => i >= 0);
+  const ifaceIdx = candidates.length > 0 ? Math.min(...candidates) : -1;
   const header = ifaceIdx >= 0 ? source.slice(0, ifaceIdx) : source;
   const out: string[] = [];
   const rawLines = header.split(/\r?\n/);
@@ -316,9 +320,11 @@ function compileFragmentHtml(rawInner: string, clickHandlers: string[]): string 
 function compileAllInterfaces(source: string): {
   routes: ParsedInterfaceRoute[];
   clickHandlers: string[];
+  scopedCss: string;
 } {
   const clickHandlers: string[] = [];
   const routes: ParsedInterfaceRoute[] = [];
+  let scopedCss = '';
   const ifaceRe = /<interface\b([^>]*)>([\s\S]*?)<\/interface>/gi;
   let m: RegExpExecArray | null;
   while ((m = ifaceRe.exec(source)) !== null) {
@@ -348,13 +354,21 @@ function compileAllInterfaces(source: string): {
     routes.push({ route, title, bodyHtml });
   }
   if (routes.length === 0) {
+    const brace = compileBraceInterfaces(source);
+    if (brace.routes.length > 0) {
+      routes.push(...brace.routes);
+      clickHandlers.push(...brace.clickHandlers);
+      scopedCss = brace.scopedCss;
+    }
+  }
+  if (routes.length === 0) {
     routes.push({
       route: '/',
       title: 'ARX App',
       bodyHtml: '<div style="padding:24px"><h1>ARX Production Build</h1></div>',
     });
   }
-  return { routes, clickHandlers };
+  return { routes, clickHandlers, scopedCss };
 }
 
 function renderHtmlDocument(options: {
@@ -431,16 +445,16 @@ export function buildArxProduction(options: {
     }
 
     const tokensCss = extractTokensCss(projectDir, source);
-    const baseCss = `${tokensCss}*,*::before,*::after{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}button{border:none;font:inherit}a{text-decoration:none;color:inherit}`;
-    const minCss = minifyCss(baseCss);
-
     const states = extractStates(source);
     const constLets = extractTopConstsAndLets(source);
     const timers = extractTimers(source);
     const keyHandlers = extractKeyHandlers(source);
     const fns = extractFunctions(source);
     const pkgRuntime = loadInstalledPackageRuntimes(projectDir, source);
-    const { routes, clickHandlers } = compileAllInterfaces(source);
+    const { routes, clickHandlers, scopedCss } = compileAllInterfaces(source);
+
+    const baseCss = `${tokensCss}*,*::before,*::after{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}button{border:none;font:inherit}a{text-decoration:none;color:inherit}${scopedCss ? `\n${scopedCss}` : ''}`;
+    const minCss = minifyCss(baseCss);
 
     const stateDecls = Object.entries(states).map(([k, v]) => `let ${k} = ${v};`).join('\n');
     const clickCases = clickHandlers.map((h, i) => `function __c${i}(){\n${h}\n}`).join('\n');
