@@ -85,12 +85,22 @@ export function compileClxToCss(clx: string): string {
 }
 
 export function minifyCss(css: string): string {
-  return css
+  const preserved: string[] = [];
+  const masked = css.replace(/url\((?:"[^"]*"|'[^']*'|[^)]*)\)|"(?:\\.|[^"])*"|'(?:\\.|[^'])*'/g, (m) => {
+    const token = `__ARX_CSS_LIT_${preserved.length}__`;
+    preserved.push(m);
+    return token;
+  });
+  let minified = masked
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/\s+/g, ' ')
     .replace(/\s*([{}:;,>])\s*/g, '$1')
     .replace(/;}/g, '}')
     .trim();
+  for (let i = 0; i < preserved.length; i += 1) {
+    minified = minified.replace(`__ARX_CSS_LIT_${i}__`, () => preserved[i]);
+  }
+  return minified;
 }
 
 export function minifyJs(js: string): string {

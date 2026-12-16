@@ -144,13 +144,20 @@ export function resolveProjectModuleGraph(projectDir: string, entryRel = 'app.ar
 
   visitFile(entryAbs);
 
-  // Also include file-based interfaces under interfaces/*.arx
-  const interfacesDir = path.join(projectDir, 'interfaces');
-  if (fs.existsSync(interfacesDir) && fs.statSync(interfacesDir).isDirectory()) {
-    const entries = fs.readdirSync(interfacesDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+  // Auto-include project styles/*.{arx,css,scss,sass}, data/*.arx, and interfaces/*.arx
+  // so Canvas, Preview, `arx dev`, and `arx build` resolve the exact same workspace files.
+  const autoDirs: Array<{ dir: string; exts: RegExp }> = [
+    { dir: 'styles', exts: /\.(?:arx|css|scss|sass)$/i },
+    { dir: 'data', exts: /\.arx$/i },
+    { dir: 'interfaces', exts: /\.arx$/i },
+  ];
+  for (const { dir: subDir, exts } of autoDirs) {
+    const absSub = path.join(projectDir, subDir);
+    if (!fs.existsSync(absSub) || !fs.statSync(absSub).isDirectory()) continue;
+    const entries = fs.readdirSync(absSub, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
-      if (!entry.isFile() || !entry.name.endsWith('.arx') || entry.isSymbolicLink()) continue;
-      visitFile(path.join(interfacesDir, entry.name));
+      if (!entry.isFile() || !exts.test(entry.name) || entry.isSymbolicLink()) continue;
+      visitFile(path.join(absSub, entry.name));
     }
   }
 
