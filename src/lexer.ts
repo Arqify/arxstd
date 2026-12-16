@@ -47,7 +47,7 @@ export function tokenizeArx(source: string): { tokens: ArxToken[]; diagnostics: 
 
   while (i < source.length) {
     const ch = source[i];
-    if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n' || ch === ';') {
+    if (/\s/.test(ch) || ch === ';') {
       advance();
       continue;
     }

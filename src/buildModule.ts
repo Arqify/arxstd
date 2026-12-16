@@ -1,7 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { bundleProjectAssets, readProjectInterfaceSources } from './buildAssets';
+import { bundleProjectAssets } from './buildAssets';
 import { compileBraceInterfaces } from './buildBraceCompiler';
+import {
+  extractAndExpandComponents,
+  extractMultilineStates,
+  resolveProjectModuleGraph,
+} from './buildModuleGraph';
 import {
   compileClxToCss,
   escapeHtml,
@@ -72,16 +77,6 @@ function extractTokensCss(projectDir: string, source: string): string {
     }
   }
   return vars.length > 0 ? `:root{${vars.join(';')}}` : '';
-}
-
-function extractStates(source: string): Record<string, string> {
-  const states: Record<string, string> = {};
-  const re = /^\s*@?state\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(.+)$/gm;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(source)) !== null) {
-    states[m[1]] = m[2].trim();
-  }
-  return states;
 }
 
 function extractTimers(source: string): Array<{ ms: number; body: string }> {
@@ -274,6 +269,68 @@ function replaceStyleAttrs(input: string): string {
   return out;
 }
 
+function replaceBalancedEventAttr(
+  input: string,
+  attrName: string,
+  dataAttr: string,
+  handlers: string[],
+): string {
+  const needle = `${attrName}={`;
+  let out = '';
+  let i = 0;
+  while (i < input.length) {
+    const idx = input.indexOf(needle, i);
+    if (idx === -1) {
+      out += input.slice(i);
+      break;
+    }
+    const prevCh = idx > 0 ? input[idx - 1] : ' ';
+    if (/[a-zA-Z0-9_-]/.test(prevCh)) {
+      out += input.slice(i, idx + needle.length);
+      i = idx + needle.length;
+      continue;
+    }
+    out += input.slice(i, idx);
+    let j = idx + needle.length;
+    let depth = 1;
+    let inStr: string | null = null;
+    while (j < input.length && depth > 0) {
+      const ch = input[j];
+      if (inStr) {
+        if (ch === '\\') {
+          j += 2;
+          continue;
+        }
+        if (ch === inStr) inStr = null;
+      } else {
+        if (ch === '"' || ch === "'" || ch === '`') inStr = ch;
+        else if (ch === '{') depth += 1;
+        else if (ch === '}') depth -= 1;
+      }
+      j += 1;
+    }
+    const rawExpr = input.slice(idx + needle.length, j - 1).trim();
+    const arrowBlock = /^\(\s*[a-zA-Z0-9_,$\s]*\s*\)\s*=>\s*\{([\s\S]*)\}$/.exec(rawExpr);
+    const arrowSingle = /^\(\s*[a-zA-Z0-9_,$\s]*\s*\)\s*=>\s*([\s\S]+)$/.exec(rawExpr);
+    const body = arrowBlock ? arrowBlock[1].trim() : arrowSingle ? arrowSingle[1].trim() : rawExpr;
+    const hIdx = handlers.length;
+    handlers.push(`${body};__render();`);
+    out += `${dataAttr}="${hIdx}"`;
+    i = j;
+  }
+  return out;
+}
+
+function replaceDynamicTemplateAttrs(input: string): string {
+  return input.replace(
+    /\b(src|href|alt|title|placeholder|value|aria-label)="([^"]*\{\{[^}]+\}\}[^"]*)"/gi,
+    (_m, attr: string, val: string) => {
+      const lower = attr.toLowerCase();
+      return `data-arx-attr-${lower}="${escapeHtml(val)}"`;
+    },
+  );
+}
+
 function compileFragmentHtml(rawInner: string, clickHandlers: string[]): string {
   let inner = rawInner;
   inner = inner.replace(/^\s*\/\/.*$/gm, '');
@@ -304,7 +361,6 @@ function compileFragmentHtml(rawInner: string, clickHandlers: string[]): string 
     svgPlaceholders.push(svgBlock);
     return token;
   });
-  inner = inner.replace(/<([A-Z][a-zA-Z0-9]*)\b[^>]*\/>/g, '');
   inner = inner.replace(/<when\s+condition=\{([^}]+)\}>([\s\S]*?)<\/when>/gi, (_m, cond: string, body: string) => {
     return `<div data-arx-when="${escapeHtml(cond.trim())}" style="display:contents">${body}</div>`;
   });
@@ -320,21 +376,14 @@ function compileFragmentHtml(rawInner: string, clickHandlers: string[]): string 
     return `<div style="border-radius:50%"${attrs}${selfClose}>`;
   });
   inner = inner.replace(/<\/(?:circle|ellipse)>/gi, '</div>');
-  inner = inner.replace(/onClick=\{\(\)\s*=>\s*\{([\s\S]*?)\}\}/g, (_m, body: string) => {
-    const idx = clickHandlers.length;
-    clickHandlers.push(`${body.trim()};__render();`);
-    return `data-arx-click="${idx}"`;
-  });
-  inner = inner.replace(/onClick=\{\(\)\s*=>\s*([^}]+)\}/g, (_m, expr: string) => {
-    const idx = clickHandlers.length;
-    clickHandlers.push(`${expr.trim()};__render();`);
-    return `data-arx-click="${idx}"`;
-  });
-  inner = inner.replace(/onClick=\{([^}]+)\}/g, (_m, expr: string) => {
-    const idx = clickHandlers.length;
-    clickHandlers.push(`${expr.trim()};__render();`);
-    return `data-arx-click="${idx}"`;
-  });
+  inner = replaceBalancedEventAttr(inner, 'onClick', 'data-arx-click', clickHandlers);
+  inner = replaceBalancedEventAttr(inner, 'onKeyEnter', 'data-arx-key-enter', clickHandlers);
+  inner = replaceBalancedEventAttr(inner, 'onKeyEscape', 'data-arx-key-escape', clickHandlers);
+  inner = replaceBalancedEventAttr(inner, 'onKeyDown', 'data-arx-keydown', clickHandlers);
+  inner = replaceBalancedEventAttr(inner, 'onInput', 'data-arx-input', clickHandlers);
+  inner = replaceBalancedEventAttr(inner, 'onChange', 'data-arx-change', clickHandlers);
+  inner = replaceBalancedEventAttr(inner, 'onSubmit', 'data-arx-submit', clickHandlers);
+  inner = replaceDynamicTemplateAttrs(inner);
   inner = replaceStyleAttrs(inner);
   inner = inner.replace(/\bfill="([^"]*)"/g, (_m, color: string) => {
     const trimmed = color.trim();
@@ -473,8 +522,24 @@ export function buildArxProduction(options: {
     const outDir = resolveSafeFileInProject(projectDir, outRel);
     fs.mkdirSync(outDir, { recursive: true });
 
-    const mainSource = fs.readFileSync(appPath, 'utf8');
-    const source = readProjectInterfaceSources(projectDir, mainSource);
+    const graph = resolveProjectModuleGraph(projectDir, 'app.arx');
+    if (graph.errors.length > 0) {
+      const summary = graph.errors
+        .map((e) => `${e.file}:${e.line} [${e.code}] ${e.message}`)
+        .join('\n');
+      return {
+        ok: false,
+        projectDir,
+        outDir,
+        routes: [],
+        files: [],
+        totalBytes: 0,
+        totalGzipBytes: 0,
+        error: summary,
+      };
+    }
+
+    const source = extractAndExpandComponents(graph.combinedSource);
     const loadedEnv = loadArxProjectEnv(projectDir);
     const secretLeaks = detectClientSecretLeaks(source, loadedEnv.privateEnv);
     if (secretLeaks.length > 0) {
@@ -491,7 +556,7 @@ export function buildArxProduction(options: {
     }
 
     const tokensCss = extractTokensCss(projectDir, source);
-    const states = extractStates(source);
+    const states = extractMultilineStates(source);
     const constLets = extractTopConstsAndLets(source);
     const timers = extractTimers(source);
     const keyHandlers = extractKeyHandlers(source);
@@ -499,22 +564,58 @@ export function buildArxProduction(options: {
     const pkgRuntime = loadInstalledPackageRuntimes(projectDir, source);
     const { routes, clickHandlers, scopedCss } = compileAllInterfaces(source);
 
-    const inlineStyleCss = extractInlineStyleBlocksCss(source);
+    const inlineStyleCss = [graph.importedCss, extractInlineStyleBlocksCss(source)].filter(Boolean).join('\n');
     const baseCss = `${tokensCss}*,*::before,*::after{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}button{border:none;font:inherit}a{text-decoration:none;color:inherit}${inlineStyleCss ? `\n${inlineStyleCss}` : ''}${scopedCss ? `\n${scopedCss}` : ''}`;
     const minCss = minifyCss(baseCss);
 
     const stateDecls = Object.entries(states).map(([k, v]) => `let ${k} = ${v};`).join('\n');
-    const clickCases = clickHandlers.map((h, i) => `function __c${i}(){\n${h}\n}`).join('\n');
+    const clickCases = clickHandlers.map((h, i) => `function __c${i}(event){\n${h}\n}`).join('\n');
     const clickBind = `function __bindEvents(root){
   root.querySelectorAll("[data-arx-click]").forEach(function(el){
-    if(el.__arxBound)return;
-    el.__arxBound=true;
+    if(el.__arxClickBound)return;
+    el.__arxClickBound=true;
     var i=el.getAttribute("data-arx-click");
-    el.addEventListener("click",function(){window["__c"+i]&&window["__c"+i]();});
+    el.addEventListener("click",function(e){window["__c"+i]&&window["__c"+i](e);});
+  });
+  root.querySelectorAll("[data-arx-key-enter]").forEach(function(el){
+    if(el.__arxKeyEnterBound)return;
+    el.__arxKeyEnterBound=true;
+    var i=el.getAttribute("data-arx-key-enter");
+    el.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();window["__c"+i]&&window["__c"+i](e);}});
+  });
+  root.querySelectorAll("[data-arx-key-escape]").forEach(function(el){
+    if(el.__arxKeyEscapeBound)return;
+    el.__arxKeyEscapeBound=true;
+    var i=el.getAttribute("data-arx-key-escape");
+    el.addEventListener("keydown",function(e){if(e.key==="Escape"){e.preventDefault();window["__c"+i]&&window["__c"+i](e);}});
+  });
+  root.querySelectorAll("[data-arx-keydown]").forEach(function(el){
+    if(el.__arxKeyDownBound)return;
+    el.__arxKeyDownBound=true;
+    var i=el.getAttribute("data-arx-keydown");
+    el.addEventListener("keydown",function(e){window["__c"+i]&&window["__c"+i](e);});
+  });
+  root.querySelectorAll("[data-arx-input]").forEach(function(el){
+    if(el.__arxInputBound)return;
+    el.__arxInputBound=true;
+    var i=el.getAttribute("data-arx-input");
+    el.addEventListener("input",function(e){window["__c"+i]&&window["__c"+i](e);});
+  });
+  root.querySelectorAll("[data-arx-change]").forEach(function(el){
+    if(el.__arxChangeBound)return;
+    el.__arxChangeBound=true;
+    var i=el.getAttribute("data-arx-change");
+    el.addEventListener("change",function(e){window["__c"+i]&&window["__c"+i](e);});
+  });
+  root.querySelectorAll("[data-arx-submit]").forEach(function(el){
+    if(el.__arxSubmitBound)return;
+    el.__arxSubmitBound=true;
+    var i=el.getAttribute("data-arx-submit");
+    el.addEventListener("submit",function(e){e.preventDefault();window["__c"+i]&&window["__c"+i](e);});
   });
   root.querySelectorAll("[data-arx-bind]").forEach(function(el){
-    if(el.__arxBound)return;
-    el.__arxBound=true;
+    if(el.__arxBindBound)return;
+    el.__arxBindBound=true;
     var key=el.getAttribute("data-arx-bind");
     el.value=String(__evalExpr(key)||"");
     el.addEventListener("input",function(e){try{eval(key+"="+JSON.stringify(e.target.value));}catch(_e){}__render();});
@@ -641,6 +742,21 @@ function __render(){
     var tpl=el.getAttribute("data-arx-style")||"";
     var resolved=tpl.replace(/\\{\\{([^}]+)\\}\\}/g,function(_,ex){return String(__evalExpr(ex));});
     el.setAttribute("style",resolved);
+  });
+  var __dynAttrs=["src","href","alt","title","placeholder","value","aria-label"];
+  __dynAttrs.forEach(function(attr){
+    document.querySelectorAll("[data-arx-attr-"+attr+"]").forEach(function(el){
+      var tpl=el.getAttribute("data-arx-attr-"+attr)||"";
+      var val=tpl.replace(/\\{\\{([^}]+)\\}\\}/g,function(_,ex){var r=__evalExpr(ex);return r===null||r===undefined?"":String(r);});
+      if((attr==="src"||attr==="href")&&/^\\s*(?:javascript|vbscript):/i.test(val))return;
+      if(attr==="value"&&"value" in el){if(document.activeElement!==el)el.value=val;}else{el.setAttribute(attr,val);}
+    });
+  });
+  document.querySelectorAll("[data-arx-bind]").forEach(function(el){
+    if(document.activeElement===el)return;
+    var k=el.getAttribute("data-arx-bind");
+    var v=__evalExpr(k);
+    el.value=(v===null||v===undefined)?"":String(v);
   });
   if(typeof std_icon!=="undefined"&&std_icon.hydrate)std_icon.hydrate();
   if(typeof std_lucide!=="undefined"&&std_lucide.hydrate)std_lucide.hydrate();

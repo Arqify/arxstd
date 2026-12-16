@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { tokenizeArx } from './lexer';
+import { resolveProjectModuleGraph } from './buildModuleGraph';
 import { parseArx } from './parser';
 import {
   ARX_CONFIG_FILENAME,
@@ -193,13 +193,29 @@ export function initArxProjectConfig(targetDir?: string): {
 
 export function checkArxProject(target?: string): CheckProjectResult {
   const resolved = resolveSafeWorkspaceRoot(target);
-  const filePath = resolved.endsWith('.arx') ? resolved : path.join(resolved, 'app.arx');
+  const isSingleFile = resolved.endsWith('.arx');
+  const projectDir = isSingleFile ? path.dirname(resolved) : resolved;
+  const entryRel = isSingleFile ? path.basename(resolved) : 'app.arx';
+  const filePath = isSingleFile ? resolved : path.join(resolved, 'app.arx');
   if (!fs.existsSync(filePath)) {
     return { ok: false, targetPath: filePath, errorCount: 1, report: `No ARX file found at ${filePath}` };
   }
   const source = fs.readFileSync(filePath, 'utf8');
-  const isUiOrVideo = /<(interface|div|box|section|header)\b|@video\b|@tokens\b/.test(source);
-  const diags = isUiOrVideo ? tokenizeArx(source).diagnostics : parseArx(source).diagnostics;
+  const isUiOrVideo = /<(interface|div|box|section|header)\b|@video\b|@tokens\b|^\s*import\s+/m.test(source);
+  if (isUiOrVideo) {
+    const graph = resolveProjectModuleGraph(projectDir, entryRel);
+    if (graph.errors.length === 0) {
+      return {
+        ok: true,
+        targetPath: filePath,
+        errorCount: 0,
+        report: `ARX CHECK PASSED: 0 errors across ${graph.files.length} file(s) (${filePath})`,
+      };
+    }
+    const lines = graph.errors.map((e) => `${e.file}:${e.line} [${e.code}]: ${e.message}`);
+    return { ok: false, targetPath: filePath, errorCount: graph.errors.length, report: lines.join('\n') };
+  }
+  const diags = parseArx(source).diagnostics;
   const errors = diags.filter((d) => d.severity === 'error');
   if (errors.length === 0) {
     return { ok: true, targetPath: filePath, errorCount: 0, report: `ARX CHECK PASSED: 0 errors (${filePath})` };
