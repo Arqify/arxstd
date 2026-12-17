@@ -1,12 +1,13 @@
-# arxstd (`@arqify/arxstd` v1.3)
+# arxstd (`@arqify/arxstd` v1.5.1)
 
 [![CI](https://github.com/Arqify/arxstd/actions/workflows/ci.yml/badge.svg)](https://github.com/Arqify/arxstd/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/version-1.5.1-black.svg)](https://github.com/Arqify/arxstd/releases)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25095206.svg)](https://doi.org/10.5281/zenodo.25095206)
 [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](./LICENSE)
 
-Official CLI, lexer, parser, standalone AST runtime, localhost live-reload dev server, compressed SPA/SSG production bundler, and Zero-Trust Local MCP server for the **ARX Programming & Interface Language (v1.3)** by **Arqify**.
+Official CLI, lexer, parser, standalone AST runtime, localhost live-reload dev server, compressed SPA/SSG production bundler, and Zero-Trust Local MCP server for the **ARX Programming & Interface Language (v1.5.1)** by **Arqify**.
 
-> **Project Status:** Active v1.3 release with **0 runtime dependencies**, 53 automated test suites (language, OOP, CLI, SPA/SSG build, `.env` leak guard, fuzz, and security limits).
+> **Project Status:** Active **v1.5.1** release with **0 runtime dependencies** and **57 automated tests** (language core, OOP, CLI, module graph resolution, component expansion, SPA/SSG build, `.env` leak guard, fuzz, and security limits).
 
 - **Website:** [arqify.com](https://arqify.com)
 - **Official Docs & CLI Guide:** [docs.arqify.com](https://docs.arqify.com) · [Installation & CLI](https://docs.arqify.com/installation-cli)
@@ -52,7 +53,7 @@ std dev                  # Start localhost dev server with SSE live auto-reload 
 std build                # Compile minified SPA/SSG dist/, assets/, and _redirects
 std start                # Serve production dist/ locally
 std init                 # Initialize .config.std in an existing folder
-std check                # Run Zero-Trust syntax & diagnostic checks
+std check                # Run Zero-Trust module graph, syntax & diagnostic checks (fails on missing imports)
 std repl                 # Interactive ARX terminal
 std run app.arx          # Execute an ARX script directly
 std -e "std(20 + 6)"     # Evaluate a one-line expression
@@ -76,22 +77,28 @@ std remove std_video_fx                            # Remove a package
 
 | Package | Purpose |
 | :--- | :--- |
-| **`std_motion`** | GSAP-inspired `to()`, `fromTo()`, `scrollReveal()`, 60fps `parallax()`, and chained `timeline()` |
-| **`std_font`** | Zero-config font loader (`std_font.load`, `std_font.apply`) with CSS variables |
-| **`std_icon`** | Crisp architectural SVG icon set (`std_icon.svg`, `data-std-icon` auto-hydration) |
+| **`std_motion`** | 100+ GSAP-inspired effects (`to()`, `fromTo()`, `scrollReveal()`, 60fps `parallax()`, chained `timeline()`) |
+| **`std_material_icons`** | 3,000+ crisp Material Symbols/Icons with automatic hydration |
+| **`std_lucide`** | 1,500+ Lucide SVG icons with automatic hydration and local SVG support |
+| **`std_font`** | Zero-config font loader (`std_font.load`, `std_font.apply`) with local `@font-face` & CSS variables |
 | **`std_commerce`** | Persistent cart, coupons, price formatting, and live catalog filtering |
 | **`std_video_fx`** | Special effects & transitions for `@video` (`fade`, `zoomIn`, `blurIn`, `kineticPop`, `colorGrade`, `vignette`) |
 | **`std_website`** | Smooth scroll, clipboard copy, architectural toasts, and dynamic SEO meta tags |
 
 ---
 
-## Key Features (v1.3)
+## Key Features (v1.5.1)
 
-- **Multi-Route SPA + SSG Bundler (`std build`):** Compiles `<interface route="/">`, `<interface route="/about">`, and dynamic `/item/:id` routes into minified `index.html`, pre-rendered route directories, `styles.min.css`, `app.min.js` (~2-5 kB gzip), `_redirects`, and `assets/`.
+- **Recursive Module Graph & Auto-Discovery (`v1.5`):** Resolves `import` graphs recursively across `app.arx`, `components/`, `data/`, `styles/`, and `interfaces/`. Auto-loads `styles/*.{arx,css,scss,sass}`, `data/*.arx`, and `interfaces/*.arx` so Canvas, Preview, `arx dev`, and `arx build` produce identical output.
+- **Native Component & Slot Expansion (`v1.5`):** Expands self-closing and paired components (`<Card code={3} />`, `<Layout>...</Layout>`) with prop substitution (including inside event handlers) and `<slot />` forwarding.
+- **Multiline `@state`, Reactive Attributes & Events (`v1.5`):** Preserves complete multiline arrays/objects in `@state`, compiles dynamic `src="{{...}}"`, `href`, `alt`, `title`, `placeholder`, `value`, and `aria-label` bindings, and natively wires `onClick`, `onKeyEnter`, `onKeyEscape`, `onKeyDown`, `onInput`, `onChange`, and `onSubmit`.
+- **Strict Hard-Error Validation (`std check` & `std build`):** Fails with clear file/line diagnostics on missing imports (`module_not_found`) or lexer errors while stripping `<style>` blocks before ARX lexing so CSS combinators (such as `~`) pass cleanly.
+- **Tag & Brace Syntax Compiler (`v1.4`):** Supports both `<interface>` tag syntax and functional brace syntax (`interface "/" "Title" { ... }`), preserving `class`/`clx`, `hover`, `@tablet`/`@mobile` responsive styles, inline `<style>` blocks, `data:image/...` `url()` preservation during CSS minification, and `<svg svgCode="..." />`.
+- **Multi-Route SPA + SSG Bundler (`std build`):** Compiles `<interface route="/">`, `<interface route="/about">`, and dynamic `/item/:id` routes into minified `index.html`, pre-rendered route directories, `styles.min.css`, `app.min.js`, `_redirects`, and `assets/`.
 - **Localhost Dev Server (`std dev`):** Boots in ~10ms with file watching, SSE live reload, dark error overlay, and strict `.config.std` project verification.
 - **Zero-Trust `.env` Secret Leak Guard:** Only `ARX_PUBLIC_*` keys enter client bundles. Referencing private keys like `STRIPE_SECRET_KEY` in client UI blocks `std build` automatically.
 - **2D Games & Interactive Apps:** Built-in `@every(110ms)` loops, `@onKey("ArrowUp", "w")` keyboard directives, full `Math.*` API, and nested 2D array/object writes (`grid[y][x] = 9`).
-- **Complete Language Core:** `@state`, immutable `const`, `let`, `fn`, `async fn`, `model` / `class`, `extends`, `override`, `super`, `static`, `private`, `enum`, `try / catch / finally`, `??`, `?.`, `|>`, plus complete Array, String, Object, and Number methods.
+- **Complete Language Core:** `@state`, immutable `const`, `let`, `fn`, `async fn`, `model` / `class`, `extends`, `override`, `super`, `static`, `private`, `enum`, `try / catch / finally`, `??`, `?.`, `|>`, Unicode whitespace safety (`U+3000`, `U+00A0`), plus complete Array, String, Object, and Number methods.
 - **Hardened Sandboxed Execution:** Zero `eval()` / `new Function()` in the core AST runtime, prototype-pollution guards (`__proto__`, `constructor`, `prototype`), and bounded loop/recursion/memory limits.
 
 ---
